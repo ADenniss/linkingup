@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+test-results/
+.wrangler/
+.dev.vars*
+worker-configuration.d.ts

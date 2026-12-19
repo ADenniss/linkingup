@@ -1,0 +1,402 @@
+[
+  {
+    "id": "toycar",
+    "title": "Pocket Circuit",
+    "url": "https://toycar.azzagames.com/",
+    "author": "Ashleigh",
+    "updated": "2026-12-06",
+    "genre": "Toy car racing · Arcade",
+    "desc": "Paint your toy car, warm up on the practice loops, then race friends over three laps of Snowdrift Run or Crater Circuit.",
+    "tags": [
+      "Custom cars",
+      "Practice loops",
+      "Multiplayer"
+    ],
+    "online": true,
+    "image": null
+  },
+  {
+    "id": "chess",
+    "title": "Chess — Play, Learn & Review",
+    "url": "https://chess.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-11-28",
+    "genre": "Board game · Strategy",
+    "desc": "Challenge a friend or the computer, then replay your moves with Stockfish to spot a missed tactic. Practice with puzzles drawn from real games.",
+    "tags": [
+      "Online play",
+      "Chess puzzles",
+      "Game review"
+    ],
+    "online": true,
+    "image": null
+  },
+  {
+    "id": "blockworld",
+    "title": "Block World",
+    "url": "https://blockworld.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-10-30",
+    "genre": "First-person voxel survival · Sandbox",
+    "desc": "Build a furnished home, explore hidden realms, complete missions, and join friends in a sprawling voxel survival world.",
+    "tags": [
+      "Home building",
+      "Realms",
+      "Online co-op"
+    ],
+    "online": true,
+    "image": null
+  },
+  {
+    "id": "deepechos-2d",
+    "title": "Deep Echoes 2D",
+    "url": "https://deepechos-2d.azzagames.com/",
+    "author": "Fionnbar",
+    "updated": "2026-10-16",
+    "genre": "2D cave settlement · Survival",
+    "desc": "Meet five settlers, take on missions, craft supplies, and collect crystals across twenty cave passages before returning home.",
+    "tags": [
+      "Missions",
+      "Crafting",
+      "Cave exploration"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "starfall",
+    "title": "Starfall: Endless",
+    "url": "https://starfall.azzagames.com/",
+    "author": "Maxton",
+    "updated": "2026-09-27",
+    "genre": "Endless space combat · Arcade shooter",
+    "desc": "Clear an endless invasion, salvage stardust, upgrade your fleet, and face a sector boss every fifth wave.",
+    "tags": [
+      "Space combat",
+      "Fleet upgrades",
+      "Bosses"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "matchingicon",
+    "title": "Matching Icon",
+    "url": "https://matchingicon.azzagames.com/",
+    "author": "Fiona",
+    "updated": "2026-09-15",
+    "genre": "Crystal garden · Match-three puzzle",
+    "desc": "Match crystal fruit, trigger scoring cascades, and clear ten levels against one-minute harvest clocks.",
+    "tags": [
+      "Match three",
+      "Cascades",
+      "Boosts"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "citylife",
+    "title": "City Life",
+    "url": "https://citylife.azzagames.com/",
+    "author": "Maxton",
+    "updated": "2026-09-11",
+    "genre": "Open-world action · City sandbox",
+    "desc": "Build your reputation across a coastal city, raid marked properties, fight bosses, and commandeer rides from cars to aircraft.",
+    "tags": [
+      "Open world",
+      "Vehicles",
+      "Missions"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "cursed-factory",
+    "title": "Cursed Factory",
+    "url": "https://cursed-factory.azzagames.com/",
+    "author": "Fionnbar",
+    "updated": "2026-08-29",
+    "genre": "Factory escape · First-person horror",
+    "desc": "Restore the power, calibrate the steam manifold, restart the line, and recover the foreman's keycard while three things patrol the dark.",
+    "tags": [
+      "Puzzles",
+      "Flashlight",
+      "Monsters"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "puzzle",
+    "title": "Last Light",
+    "url": "https://puzzle.azzagames.com/",
+    "author": "Fionnbar",
+    "updated": "2026-08-29",
+    "genre": "Bunker signal · Puzzle survival",
+    "desc": "Read the transmission, solve shifting lever codes, and keep the bunker alive until sunrise.",
+    "tags": [
+      "Logic",
+      "Signals",
+      "Timed"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "haze-maze",
+    "title": "Moonhollow Quest",
+    "url": "https://haze-maze.azzagames.com/",
+    "author": "Meghan",
+    "updated": "2026-08-26",
+    "genre": "Enchanted labyrinth · First-person maze",
+    "desc": "Cast lightning, freeze, and shield to contain every dragon across ten themed mazes, then take the golden gate through to the next one.",
+    "tags": [
+      "Ten levels",
+      "Spells",
+      "Touch ready"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "sushicombo",
+    "title": "Sushi Combo",
+    "url": "https://sushicombo.azzagames.com/",
+    "author": "Jennifer",
+    "updated": "2026-08-16",
+    "genre": "Cozy counter · Match-three",
+    "desc": "Swap sushi to fill each day's orders, trade points for soy, ginger, and wasabi power-ups, and grow a tiny counter into the city's favorite shop.",
+    "tags": [
+      "Match three",
+      "Orders",
+      "Power-ups"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "dungeon-of-shadows",
+    "title": "Dungeon of Shadows",
+    "url": "https://dungeon-of-shadows.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-08-15",
+    "genre": "Blackkeep descent · 3D action-adventure",
+    "desc": "Descend through the Blackkeep, break the Astral Lock, claim the Sun and Shadow Sigils, and outlast the Warden's three phases.",
+    "tags": [
+      "Exploration",
+      "Combat",
+      "Boss fight"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "meteor-dodge",
+    "title": "Meteor Dodge",
+    "url": "https://meteor-dodge.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-08-15",
+    "genre": "Falling sky · Arcade dodger",
+    "desc": "Slip between falling meteors, sweep up coins, and hold your nerve as every fifteen-second wave drops faster.",
+    "tags": [
+      "Reflexes",
+      "Waves",
+      "High score"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "sky-hop",
+    "title": "Sky Hop",
+    "url": "https://sky-hop.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-08-15",
+    "genre": "Mosslight valley · Platform hopper",
+    "desc": "Leap between floating platforms, bounce on patrolling critters, and light lantern checkpoints on the way to the valley gate.",
+    "tags": [
+      "Platforming",
+      "Checkpoints",
+      "Collectibles"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "braced",
+    "title": "Braced",
+    "url": "https://braced.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-08-09",
+    "genre": "Emergency drills · Timed puzzles",
+    "desc": "Think clearly through six disasters: order the first earthquake moves, route past wildfire, pack an exact load, and crack the bunker code before the ash lands.",
+    "tags": [
+      "Six disasters",
+      "Timed",
+      "Logic"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "actionrpg",
+    "title": "Duskbound",
+    "url": "https://actionrpg.azzagames.com/",
+    "author": "Maxton",
+    "updated": "2026-07-23",
+    "genre": "Dark fantasy · Action RPG",
+    "desc": "Hunt the corrupted, breach the forgotten dungeon, and face what waits beneath Blackroot Hollow.",
+    "tags": [
+      "Combat",
+      "Quests",
+      "Dungeon"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "bladebound-arena",
+    "title": "Bladebound Arena",
+    "url": "https://bladebound-arena.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-07-23",
+    "genre": "3D arena · Sword survival",
+    "desc": "Cut through ranked enemy waves, earn level-up blessings, and challenge the Warden every tenth round.",
+    "tags": [
+      "Melee",
+      "Upgrades",
+      "Bosses"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "oreminer",
+    "title": "Ore Miner",
+    "url": "https://oreminer.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-07-23",
+    "genre": "Top-down prospecting · Mining RPG",
+    "desc": "Break gem veins, sell each haul, and reinvest in stronger gear, deeper storage, and an automatic mining crew.",
+    "tags": [
+      "Exploration",
+      "Upgrades",
+      "Automation"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "survivor",
+    "title": "Wildbound",
+    "url": "https://survivor.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-07-23",
+    "genre": "Forest fantasy · Action RPG",
+    "desc": "Aim true with bow or blade, grow through relentless waves, and survive a forest that keeps changing.",
+    "tags": [
+      "Waves",
+      "Weapons",
+      "Bosses"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "archer",
+    "title": "Archer",
+    "url": "https://archer.azzagames.com/",
+    "author": "Fionnbar",
+    "updated": "2026-07-19",
+    "genre": "Moonlit survival · Archery",
+    "desc": "Defend the moonlit grove, master enchanted bows, and outlast the shadows closing in.",
+    "tags": [
+      "Archery",
+      "Waves",
+      "Upgrades"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "blocksy",
+    "title": "Blocksy",
+    "url": "https://blocksy.azzagames.com/",
+    "author": "Maxton",
+    "updated": "2026-07-19",
+    "genre": "Co-op wilderness · Action survival",
+    "desc": "Cross three corrupted realms, gather materials, forge weapons, and bring down each rift's world boss solo or in local co-op.",
+    "tags": [
+      "Local co-op",
+      "Crafting",
+      "Bosses"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "clicker",
+    "title": "Clicker",
+    "url": "https://clicker.azzagames.com/",
+    "author": "Maxton",
+    "updated": "2026-07-19",
+    "genre": "Cosmic reactor · Incremental clicker",
+    "desc": "Tap the Lumen Core, build a momentum bonus, and turn harvested shards into stronger taps and automated energy.",
+    "tags": [
+      "Combos",
+      "Automation",
+      "Upgrades"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "deepechos",
+    "title": "Deep Echos",
+    "url": "https://deepechos.azzagames.com/",
+    "author": "Fionnbar",
+    "updated": "2026-07-19",
+    "genre": "3D cave expedition · Survival",
+    "desc": "Gather every crystal, ration supplies, and face cave stalkers in a first-person descent by lantern light.",
+    "tags": [
+      "First person",
+      "Survival",
+      "Exploration"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "dragon",
+    "title": "Dragon Slayer",
+    "url": "https://dragon.azzagames.com/",
+    "author": "Aaron",
+    "updated": "2026-07-19",
+    "genre": "Arcade fantasy · Survival",
+    "desc": "Cut through roaming enemies, collect gold, and turn every haul into sharper, faster upgrades.",
+    "tags": [
+      "Action",
+      "Upgrades",
+      "High score"
+    ],
+    "online": false,
+    "image": null
+  },
+  {
+    "id": "liferpg",
+    "title": "Life RPG",
+    "url": "https://liferpg.azzagames.com/",
+    "author": "Maxton",
+    "updated": "2026-07-19",
+    "genre": "Narrative life sim · Choice-driven",
+    "desc": "Shape one life across 17 turning points, nurture relationships, and see which ending your choices create.",
+    "tags": [
+      "Choices",
+      "Relationships",
+      "Replayable"
+    ],
+    "online": false,
+    "image": null
+  }
+]
