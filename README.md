@@ -13,6 +13,14 @@ The public site is open for free registration. The first view is an isolated gue
 
 The first public signup receives ordinary permissions. The previous private test database stays separate. Preview passphrases are unnecessary for public signup. The public site, local Node server and Cloudflare simulator each have independent accounts.
 
+## Open messages inside Azza Games
+
+On [Azza Games](https://azzagames.com/), choose **Open messages** to open linkingup above the game list. **Back to games** closes the panel, including any active call, and preserves the selected author and sort order. **Open in new tab** opens the standalone site.
+
+The launcher lives in the Azza Games repository under `home/`. Its card sits outside the game grid so it never enters the game catalogue. Only the public `/embed` page allows framing by `https://azzagames.com`. The homepage loads it on demand and removes the frame when the dialog closes.
+
+Run `node tests/azza-browser.mjs --home /path/to/azzagames/home` to test local homepage files with the live messenger in Chrome. Run `node tests/azza-browser.mjs --deployed` to check both deployed sites.
+
 ## What to try
 
 - Send a direct or group message, share a file or voice note, pin a message, react, or start a call. The call controls include video and screen sharing. Calls are peer to peer, with up to ten participants. The browser needs device permissions.

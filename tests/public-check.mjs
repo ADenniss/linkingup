@@ -50,14 +50,19 @@ const make = async () => {
   return { req, ws }
 }
 
-for (const path of ['/', '/owner', '/main.js', '/api/state', '/files/test', '/live']) {
+for (const path of ['/', '/embed', '/owner', '/main.js', '/api/state', '/files/test', '/live']) {
   const r = await fetch(base + path)
   assert.equal(
     r.status,
     path === '/live' ? 403 : path.startsWith('/api/') || path.startsWith('/files/') ? 401 : 200,
     path,
   )
-  if (path === '/') assert.match(await r.text(), /main.js/)
+  if (['/', '/embed', '/owner'].includes(path)) {
+    assert.match(await r.text(), /main\.js/)
+    const ancestors = r.headers.get('content-security-policy')?.match(/frame-ancestors ([^;]+)/)?.[1]
+    assert.equal(ancestors, path === '/embed' ? 'https://azzagames.com' : "'none'")
+    assert.equal(r.headers.get('x-frame-options'), path === '/embed' ? null : 'DENY')
+  }
 }
 console.log('Public website loads, account data and files require a session')
 const { req, ws } = await make()

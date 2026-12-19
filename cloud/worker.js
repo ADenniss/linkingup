@@ -342,11 +342,23 @@ export default {
       return workspace.handle(request, access.role === 'owner')
     }
     if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
-    if (path === '/' || path === '/owner') url.pathname = '/index.html'
+    const embedded = access.role === 'public' && path === '/embed'
+    if (path === '/' || path === '/owner' || embedded) url.pathname = '/index.html'
     const asset = await env.ASSETS.fetch(new Request(url, request))
     const headers = new Headers(asset.headers)
     for (const [name, value] of Object.entries(privateHeaders)) headers.set(name, value)
-    if (access.role === 'public' && path !== '/owner') {
+    if (embedded) {
+      // The Azza Games launcher is the only supported parent. Other routes keep their frame ban.
+      headers.delete('X-Frame-Options')
+      headers.set('Cross-Origin-Resource-Policy', 'same-site')
+      headers.set(
+        'Content-Security-Policy',
+        privateHeaders['Content-Security-Policy'].replace(
+          "frame-ancestors 'none'",
+          'frame-ancestors https://azzagames.com',
+        ),
+      )
+    } else if (access.role === 'public' && path !== '/owner') {
       headers.delete('X-Robots-Tag')
       if (path.startsWith('/art/') || path === '/inter.woff2')
         headers.set('Cache-Control', 'public, max-age=86400')
