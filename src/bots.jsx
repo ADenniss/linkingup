@@ -64,8 +64,10 @@ function Quota() {
 export function Bots() {
   const a = useApp(),
     u = a.me,
-    [tab, change] = useState(a.where.tab || 'Featured'),
-    [q, set] = useState('')
+    tab = a.where.tab || 'Featured',
+    change = (tab) => a.select({ tab }),
+    q = a.where.q || '',
+    set = (q) => a.select({ q }, 'memory')
   const list = a.bots.filter(
     (b) =>
       words([b.name, b.author, b.desc, b.category, b.commands.join()].join(' '), q) &&
@@ -296,21 +298,29 @@ export function Editor() {
   const a = useApp(),
     id = a.where.id,
     old = a.bots.find((x) => x.id === (id || a.where.copy))
-  const [b, set] = useState(() =>
-    old
-      ? { ...old, id, name: old.name + (id ? '' : ' copy'), visibility: id ? old.visibility : 'draft' }
-      : {
-          name: '',
-          template: 'Blank',
-          avatar: 'a14',
-          category: 'Utilities',
-          visibility: 'private',
-          color: '#a991ff',
-          rules: templates.Blank,
-        },
+  const draftKey = 'bot:' + (id || (a.where.copy ? 'copy:' + a.where.copy : 'new'))
+  const [b, set] = useState(
+    () =>
+      a.drafts.get(draftKey) ||
+      (old
+        ? { ...old, id, name: old.name + (id ? '' : ' copy'), visibility: id ? old.visibility : 'draft' }
+        : {
+            name: '',
+            template: 'Blank',
+            avatar: 'a14',
+            category: 'Utilities',
+            visibility: 'private',
+            color: '#a991ff',
+            rules: templates.Blank,
+          }),
   )
-  const patch = (v) => set((x) => ({ ...x, ...v })),
-    [i, select] = useState(0),
+  const patch = (v) => {
+    const next = { ...b, ...v }
+    a.drafts.set(draftKey, next)
+    set(next)
+  }
+  const i = b.rules[a.where.rule] ? a.where.rule : 0,
+    select = (rule, mode) => a.select({ rule }, mode),
     [out, show] = useState(null),
     [input, write] = useState(''),
     [busy, lock] = useState(false)
@@ -344,7 +354,8 @@ export function Editor() {
     try {
       await api('bot', { ...b, reviews: undefined, op: 'save', visibility })
       await a.refresh()
-      a.go('bots', { tab: 'My bots' })
+      a.drafts.delete(draftKey)
+      a.go('bots', { tab: 'My bots' }, true)
       a.toast('Bot saved')
     } catch (e) {
       a.toast(e.message)
@@ -374,8 +385,15 @@ export function Editor() {
                 maxLength={36}
               />
               <ArtPick value={b.avatar} change={(avatar) => patch({ avatar })} />
-              <details>
-                <summary>Banner, status and colour</summary>
+              <details open={!!a.where.appearance}>
+                <summary
+                  onClick={(e) => {
+                    e.preventDefault()
+                    a.select({ appearance: !a.where.appearance })
+                  }}
+                >
+                  Banner, status and colour
+                </summary>
                 <ArtPick world value={b.banner} change={(banner) => patch({ banner })} />
                 <input
                   placeholder="Custom status"
@@ -424,7 +442,7 @@ export function Editor() {
                     onChange={(e) => {
                       const template = e.target.value
                       patch({ template, rules: templates[template] })
-                      select(0)
+                      select(0, 'replace')
                       show(null)
                     }}
                   >
@@ -449,7 +467,7 @@ export function Editor() {
                     label="Add behaviour"
                     onClick={() => {
                       patch({ rules: [...b.rules, rule()] })
-                      select(b.rules.length)
+                      select(b.rules.length, 'replace')
                       show(null)
                     }}
                   />
@@ -459,7 +477,7 @@ export function Editor() {
                       label="Remove behaviour"
                       onClick={() => {
                         patch({ rules: b.rules.filter((_, j) => j !== i) })
-                        select(0)
+                        select(0, 'replace')
                       }}
                     />
                   )}

@@ -1,0 +1,9 @@
+{
+  "name": "linkingup",
+  "short_name": "linkingup",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#171820",
+  "theme_color": "#171820",
+  "icons": [{ "src": "/logo.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

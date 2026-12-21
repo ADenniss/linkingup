@@ -21,6 +21,18 @@ The launcher lives in the Azza Games repository under `home/`. Its card sits out
 
 Run `node tests/azza-browser.mjs --home /path/to/azzagames/home` to test local homepage files with the live messenger in Chrome. Run `node tests/azza-browser.mjs --deployed` to check both deployed sites.
 
+## Back, Forward, messages and calls
+
+Browser history follows conversations, tabs, settings, search filters, side panels and dialogs. Returning to a screen restores its view without replaying actions such as sending, joining, calling or installing a bot. Chat and bot drafts live in memory for the current tab. Reloading clears unsaved drafts. Back minimises an active call or game. Use **Disconnect** or **Close game** to end it.
+
+Incoming voice and video calls appear over the current screen for up to 30 seconds, including over games and Settings. **Answer** requests the required devices. **Decline** leaves your current screen in place. Muted conversations, blocked people, Do Not Disturb and the incoming call preference are respected.
+
+Direct messages, group messages, mentions and replies show a banner with the sender and a preview. Choose the banner to open the message, or dismiss it and find the message later under **Notifications**. Reading a chat clears its message alerts. To see every server message, turn on **Settings → Notifications → All server messages**. Mutes, blocks and Do Not Disturb silence banners and device alerts.
+
+For alerts when the tab is closed, sign in to the standalone site and open **Settings → Notifications**. Enable **Message alerts on this device**, **Call alerts on this device**, or both. Allow notifications when prompted. Your lock screen may show the sender's or caller's name. Message text stays inside linkingup. Availability depends on the device, browser and notification settings. On iPhone, open linkingup from the Home Screen.
+
+The first device subscription creates a Web Push signing key in the workspace database. Subscriptions belong to a login session and stop when that session ends. Push requests carry no message or caller details. The service worker retrieves current invitations and recent unread message alerts using the signed-in session. Opening a notification never turns on the microphone or camera.
+
 ## What to try
 
 - Send a direct or group message, share a file or voice note, pin a message, react, or start a call. The call controls include video and screen sharing. Calls are peer to peer, with up to ten participants. The browser needs device permissions.
@@ -43,6 +55,8 @@ Open [the Node server](http://127.0.0.1:4173/). Register an account, then run `n
 ```sh
 npm test
 npm run test:browser
+npm run test:history
+node tests/embedded-history.mjs /path/to/azzagames/home
 CHECK_GAME=1 npm run test:browser
 ```
 

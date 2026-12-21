@@ -167,13 +167,13 @@ function Tournament({ m }) {
     </div>
   )
 }
-function Message({ m, all, reply, edit, compact = false }) {
+function Message({ m, all, compact = false }) {
   const a = useApp(),
     u = m.bot || a.peers[m.from],
     mine = m.from === a.me.id,
     replyTo = all.find((x) => x.id === m.reply),
     r = a.room
-  const more = () => a.open('message', { item: m, reply, edit })
+  const more = () => a.open('message', { item: m })
   const react = (emoji) => a.act('message', { op: 'react', id: m.id, emoji })
   const game = a.games.find((g) => g.id === m.game)
   function profile() {
@@ -183,13 +183,15 @@ function Message({ m, all, reply, edit, compact = false }) {
   return (
     <article
       id={'msg' + m.id}
-      className={'message ' + (m.pin ? 'pinned ' : '') + (compact ? 'compact ' : '')}
+      className={
+        'message ' +
+        (!compact && a.where.jump === m.id ? 'jumpTarget ' : '') +
+        (m.pin ? 'pinned ' : '') +
+        (compact ? 'compact ' : '')
+      }
     >
       {replyTo && (
-        <button
-          className="replyPreview"
-          onClick={() => document.getElementById('msg' + m.reply)?.scrollIntoView({ block: 'center' })}
-        >
+        <button className="replyPreview" onClick={() => a.chat(m.room, m.reply)}>
           <Reply size={14} />
           <b>{a.peers[replyTo.from]?.name}</b>
           <span className="ellipsis">{replyTo.text || 'Attachment'}</span>
@@ -282,7 +284,7 @@ function Message({ m, all, reply, edit, compact = false }) {
       {!compact && (
         <div className="messageTools">
           <Icon icon={SmilePlus} label="React" size={17} onClick={() => a.open('react', { item: m })} />
-          <Icon icon={Reply} label="Reply" size={17} onClick={() => reply(m)} />
+          <Icon icon={Reply} label="Reply" size={17} onClick={() => a.compose('reply', m)} />
           <Icon icon={Ellipsis} label="Message options" size={18} onClick={more} />
         </div>
       )}
@@ -296,8 +298,7 @@ function Details({ members, list, hide }) {
     dm = r.kind === 'dm',
     v = other(r, a)
   const media = list.filter((m) => !m.sticker && (m.art || m.file?.type.startsWith('image/'))).reverse()
-  const [collapsed, set] = useState({})
-  const toggle = (k) => set({ ...collapsed, [k]: !collapsed[k] })
+  const collapsed = a.where.collapsed
   return (
     <aside className="details">
       <Icon className="closeDetails" icon={X} label="Close details" onClick={hide} />
@@ -316,7 +317,7 @@ function Details({ members, list, hide }) {
         <>
           <Section
             label={
-              <button onClick={() => toggle('members')}>
+              <button onClick={() => a.select({ collapsed: !collapsed })}>
                 Members <span>{members.length}</span>
               </button>
             }
@@ -332,7 +333,7 @@ function Details({ members, list, hide }) {
               />
             )}
           </Section>
-          {!collapsed.members && (
+          {!collapsed && (
             <div className="memberList">
               {members.map((v) => {
                 const g = a.games.find((g) => g.id === v.game)
@@ -367,7 +368,7 @@ function Details({ members, list, hide }) {
       )}
       <div className="detailGroup">
         <Section label="Shared media">
-          <button className="textLink" onClick={() => a.open('media', { list: media })}>
+          <button className="textLink" onClick={() => a.open('media')}>
             View all
           </button>
         </Section>
@@ -387,7 +388,7 @@ function Details({ members, list, hide }) {
           ['files', 'Shared files', File],
           ['links', 'Shared links', Paperclip],
         ].map(([type, label, I]) => (
-          <button key={type} className="detailLink" onClick={() => a.open(type, { list })}>
+          <button key={type} className="detailLink" onClick={() => a.open(type)}>
             <I size={17} />
             {label}
             <ChevronRight size={16} />
@@ -397,13 +398,20 @@ function Details({ members, list, hide }) {
     </aside>
   )
 }
-function Composer({ edit, setEdit, reply, setReply }) {
+function Composer({ edit, reply }) {
   const a = useApp(),
     r = a.room,
-    [text, set] = useState(''),
+    draftKey = 'chat:' + r.id + (edit ? ':edit:' + edit.id : ''),
+    [text, write] = useState(() => a.drafts.get(draftKey) ?? edit?.text ?? ''),
+    set = (value) => {
+      if (value || edit) a.drafts.set(draftKey, value)
+      else a.drafts.delete(draftKey)
+      write(value)
+    },
     [file, attach] = useState(null),
     [busy, working] = useState(false),
-    [picker, pick] = useState(''),
+    picker = a.where.picker,
+    pick = (picker) => a.select({ picker }, picker ? 'push' : 'dismiss'),
     [recording, record] = useState(false)
   const ref = useRef(),
     fileRef = useRef(),
@@ -412,33 +420,26 @@ function Composer({ edit, setEdit, reply, setReply }) {
     panel = useRef()
   const focus = () => ref.current?.focus()
   useEffect(() => {
-    if (edit) {
-      set(edit.text)
-      focus()
-    }
-    if (reply) focus()
-  }, [edit, reply])
+    if (edit || reply) focus()
+  }, [edit?.id, reply?.id])
   useEffect(() => {
     const close = (e) => {
-      if (!panel.current?.contains(e.target)) pick('')
+      if (picker && !panel.current?.contains(e.target)) a.select({ picker: '' }, 'replace')
     }
     window.addEventListener('pointerdown', close)
-    return () => {
-      window.removeEventListener('pointerdown', close)
-      audio.current?.stream.getTracks().forEach((t) => t.stop())
-    }
-  }, [])
+    return () => window.removeEventListener('pointerdown', close)
+  }, [picker])
+  useEffect(() => () => audio.current?.stream.getTracks().forEach((t) => t.stop()), [])
   const send = async (extra = {}) => {
     if (busy || (!text.trim() && !file && !extra.art)) return
     working(true)
     try {
       if (edit) await api('message', { id: edit.id, op: 'edit', text })
       else await api('send', { room: r.id, text, file: file?.id, reply: reply?.id, ...extra })
-      set('')
-      setReply(null)
-      setEdit(null)
+      a.drafts.delete(draftKey)
+      write('')
       attach(null)
-      pick('')
+      if (panel.current && (edit || reply || picker)) a.select({ compose: null, picker: '' }, 'dismiss')
       await a.refresh()
       requestAnimationFrame(focus)
     } catch (e) {
@@ -515,10 +516,9 @@ function Composer({ edit, setEdit, reply, setReply }) {
             icon={X}
             label="Cancel"
             onClick={() => {
-              if (edit) set('')
+              if (edit) a.drafts.delete(draftKey)
               attach(null)
-              setReply(null)
-              setEdit(null)
+              if (edit || reply) a.select({ compose: null }, 'dismiss')
             }}
           />
         </div>
@@ -702,22 +702,31 @@ export function Chat() {
     r = a.room,
     s = a.server,
     u = other(r, a),
-    [details, show] = useState(() => innerWidth >= 1110),
+    [wide, setWide] = useState(() => innerWidth >= 1110),
+    details = a.where.details ?? wide,
     [list, set] = useState([]),
-    [edit, setEdit] = useState(null),
-    [reply, setReply] = useState(null),
-    [limit, setLimit] = useState(true)
+    { compose, jump } = a.where,
+    [limit, setLimit] = useState(true),
+    [archive, setArchive] = useState(false)
   const box = useRef(),
     initial = useRef(true),
+    restoreTop = useRef(a.feedOffset),
     bottom = useRef(true)
   useLayoutEffect(() => {
     const el = box.current
-    if (bottom.current) el.scrollTop = el.scrollHeight
+    if (list.length && restoreTop.current != null) {
+      el.scrollTop = restoreTop.current
+      restoreTop.current = undefined
+      bottom.current = false
+    } else if (bottom.current) el.scrollTop = el.scrollHeight
   }, [list])
   useEffect(() => {
     const el = box.current
     const mq = matchMedia('(min-width:1110px)')
-    const resize = (e) => show(e.matches)
+    const resize = (e) => {
+      setWide(e.matches)
+      a.select({ details: undefined }, 'replace')
+    }
     const observer = new ResizeObserver(() => {
       if (bottom.current) el.scrollTop = el.scrollHeight
     })
@@ -732,6 +741,13 @@ export function Chat() {
   const members = ids.map((id) => a.peers[id]).filter(Boolean)
   const live = members.filter((v) => isActive(v.status)).length
   const name = roomName(r, a)
+  const covered = !!(
+    a.modal ||
+    a.drawer ||
+    a.call.ring ||
+    (a.call.room && !a.call.min) ||
+    (a.player && !a.mini)
+  )
   const before = async () => {
     const el = box.current,
       h = el.scrollHeight
@@ -742,23 +758,38 @@ export function Chat() {
   }
   useEffect(() => {
     let live = true
-    request('/api/messages/' + r.id)
-      .then((batch) => {
+    const path = '/api/messages/' + r.id
+    request(path)
+      .then(async (batch) => {
         if (!live) return
+        const older = !!jump && !batch.some((m) => m.id === jump)
+        if (older) {
+          const around = await request(path + '?around=' + encodeURIComponent(jump))
+          if (!live) return
+          if (!around.length) {
+            a.toast('This message is no longer available.')
+            a.select({ jump: undefined }, 'replace')
+            return
+          }
+          batch = around
+        }
+        setArchive(older)
         const el = box.current
         bottom.current =
           initial.current ||
           el.scrollTop >= el.scrollHeight - el.clientHeight - 85 ||
           (batch.at(-1)?.from === a.me.id && batch.at(-1)?.id !== list.at(-1)?.id)
         set((old) => [
-          ...old.filter((m) => old.length > 80 && batch.length >= 79 && m.at < batch[0].at),
+          ...old.filter(
+            (m) => older === archive && old.length > 80 && batch.length >= 79 && m.at < batch[0].at,
+          ),
           ...batch,
         ])
-        if (initial.current) setLimit(batch.length === 80)
+        if (initial.current || older !== archive) setLimit(batch.length === 80)
         initial.current = false
 
         const last = batch.at(-1)
-        if (last && r.unread && !document.hidden)
+        if (!older && last && r.unread && !document.hidden && !covered)
           api('seen', { room: r.id, last: last.id })
             .then(a.refresh)
             .catch(() => {})
@@ -767,8 +798,25 @@ export function Chat() {
     return () => {
       live = false
     }
-  }, [a.revision, r.id])
-  const changeDetails = () => show(!details)
+  }, [a.revision, r.id, jump, covered])
+  const focused = useRef()
+  useLayoutEffect(() => {
+    if (!jump) {
+      if (focused.current) box.current.scrollTop = box.current.scrollHeight
+      focused.current = null
+      return
+    }
+    if (focused.current === jump) return
+    const target = document.getElementById('msg' + jump)
+    if (target && box.current.contains(target)) {
+      target.scrollIntoView({ block: 'center' })
+      focused.current = jump
+    }
+  }, [jump, list])
+  const changeDetails = () => {
+    if (details !== wide) a.select({ details: undefined }, 'dismiss')
+    else a.select({ details: !details })
+  }
   return (
     <>
       <header className="chatHead">
@@ -806,20 +854,15 @@ export function Chat() {
           />
           <Icon icon={Video} size={22} label="Start video call" onClick={() => a.call.join(r.id, true)} />
           <i />
-          <Icon
-            icon={Pin}
-            className="hideSmall"
-            label="Pinned messages"
-            onClick={() => a.open('pins', { list })}
-          />
-          <Icon icon={Search} label="Search conversation" onClick={() => a.open('search', { list })} />
+          <Icon icon={Pin} className="hideSmall" label="Pinned messages" onClick={() => a.open('pins')} />
+          <Icon icon={Search} label="Search conversation" onClick={() => a.open('search')} />
           <Icon
             icon={PanelRight}
             label="Toggle details"
             className={details ? 'activeIcon' : ''}
             onClick={changeDetails}
           />
-          <Icon icon={Ellipsis} label="Conversation options" onClick={() => a.open('options', { list })} />
+          <Icon icon={Ellipsis} label="Conversation options" onClick={() => a.open('options')} />
           {a.me.guest && (
             <>
               <i className="guestBreak" />
@@ -908,12 +951,21 @@ export function Chat() {
                         </span>
                       </div>
                     )}
-                    <Message m={m} all={list} edit={setEdit} reply={setReply} />
+                    <Message m={m} all={list} />
                   </div>
                 )
               })}
           </div>
-          <Composer {...{ edit, setEdit, reply, setReply }} />
+          {archive && (
+            <button className="textLink" onClick={() => a.chat(r.id)}>
+              Jump to latest messages
+            </button>
+          )}
+          <Composer
+            key={compose?.mode === 'edit' ? compose.item.id : 'new'}
+            edit={compose?.mode === 'edit' && compose.item}
+            reply={compose?.mode === 'reply' && compose.item}
+          />
         </section>
         {details && <Details members={members} list={list} hide={changeDetails} />}
       </div>
@@ -926,7 +978,8 @@ export function ChatModal() {
     r = a.room,
     s = a.server,
     msg = m.item,
-    [q, setQ] = useState(m.q || ''),
+    q = m.q || '',
+    setQ = (q) => a.changeModal({ q }, 'memory'),
     [results, set] = useState([]),
     [text, write] = useState(m.text || '')
   useEffect(() => {
@@ -941,6 +994,7 @@ export function ChatModal() {
         live = false
       }
     }
+    set([])
     if (['search', 'globalSearch'].includes(m.type) && q) {
       const t = setTimeout(
         () =>
@@ -958,7 +1012,7 @@ export function ChatModal() {
         clearTimeout(t)
       }
     }
-  }, [q])
+  }, [q, r?.id, m.type])
   if (m.type === 'image')
     return (
       <Modal title={msg.file?.name || 'Shared image'} wide className="viewer">
@@ -991,21 +1045,16 @@ export function ChatModal() {
     return (
       <Modal title="Shared media">
         <div className="mediaGrid">
-          {(results.length ? results : m.list).map((m) => (
+          {results.map((m) => (
             <Media key={m.id} m={m} thumb />
           ))}
         </div>
-        {!results.length && !m.list.length && <Empty title="No shared photos yet" />}
+        {!results.length && <Empty title="No shared photos yet" />}
       </Modal>
     )
   if (['pins', 'files', 'links', 'search', 'globalSearch'].includes(m.type)) {
     const search = m.type.includes('earch'),
-      items =
-        search || results.length
-          ? results
-          : m.list.filter((v) =>
-              m.type === 'pins' ? v.pin : m.type === 'links' ? v.text.includes('https://') : v.file,
-            )
+      items = results
     return (
       <Modal
         title={
@@ -1025,16 +1074,7 @@ export function ChatModal() {
           items.map((x) => (
             <div className="result" key={x.id}>
               <Message m={x} all={items} compact />
-              <button
-                className="textLink"
-                onClick={() => {
-                  a.chat(x.room)
-                  setTimeout(
-                    () => document.getElementById('msg' + x.id)?.scrollIntoView({ block: 'center' }),
-                    200,
-                  )
-                }}
-              >
+              <button className="textLink" onClick={() => a.chat(x.room, x.id)}>
                 Go to conversation
               </button>
             </div>
@@ -1095,8 +1135,7 @@ export function ChatModal() {
           </button>
           <button
             onClick={() => {
-              m.reply(msg)
-              a.close()
+              a.compose('reply', msg)
             }}
           >
             <Reply />
@@ -1125,8 +1164,7 @@ export function ChatModal() {
           {msg.from === a.me.id && (
             <button
               onClick={() => {
-                m.edit(msg)
-                a.close()
+                a.compose('edit', msg)
               }}
             >
               <Pencil />
@@ -1150,7 +1188,7 @@ export function ChatModal() {
     return (
       <Modal title={roomName(r, a)}>
         <div className="menuList">
-          <button onClick={() => a.open('pins', { list: m.list })}>
+          <button onClick={() => a.open('pins')}>
             <Pin />
             Pinned messages
           </button>

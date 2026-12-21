@@ -26,9 +26,12 @@ import { categories, channelTypes, permissions } from '../shared.js'
 export function Communities() {
   const a = useApp(),
     [list] = useRemote('discover', {}, a.revision),
-    [q, set] = useState(''),
-    [sort, by] = useState('Popular'),
-    [cat, category] = useState('')
+    q = a.where.q || '',
+    set = (q) => a.select({ q }, 'memory'),
+    sort = a.where.tab || 'Popular',
+    by = (tab) => a.select({ tab }),
+    cat = a.where.category || '',
+    category = (category) => a.select({ category })
   const items = (list || [])
     .filter((s) => words(s.name + s.desc, q) && (!cat || s.category === cat))
     .sort((a, b) =>
@@ -134,28 +137,26 @@ function EditServer({ s }) {
 function SettingsPanel({ s }) {
   const a = useApp(),
     me = a.me,
-    [tab, set] = useState(a.modal.tab || 'Overview'),
+    set = (tab) => a.changeModal({ tab }),
     owner = s.owner === me.id,
     manage = permit(s, me),
     mod = permit(s, me, 'moderate')
   const [perms, change] = useState([]),
     [sticker, choose] = useState(false)
   const run = (op, b = {}, done) => a.act('server', { id: s.id, op, ...b }, done)
+  const tabs = [
+    'Overview',
+    'Members',
+    ...(manage ? ['Edit', 'Invite', 'Emoji'] : []),
+    ...(owner ? ['Roles'] : []),
+    ...(permit(s, me, 'bots') ? ['Bots'] : []),
+    ...(mod ? ['Moderation log'] : []),
+  ]
+  const tab = tabs.includes(a.modal.tab) ? a.modal.tab : 'Overview'
   const link = location.origin + '/#invite/' + s.invite
   return (
     <div className="stack">
-      <Tabs
-        tabs={[
-          'Overview',
-          'Members',
-          ...(manage ? ['Edit', 'Invite', 'Emoji'] : []),
-          ...(owner ? ['Roles'] : []),
-          ...(permit(s, me, 'bots') ? ['Bots'] : []),
-          ...(mod ? ['Moderation log'] : []),
-        ]}
-        active={tab}
-        change={set}
-      />
+      <Tabs tabs={tabs} active={tab} change={set} />
       {tab === 'Overview' && (
         <>
           <Art className="banner" id={s.banner || s.icon} />
@@ -337,7 +338,8 @@ export function ServerModal() {
   const a = useApp(),
     m = a.modal,
     s = a.server,
-    [tab, set] = useState('Create'),
+    tab = a.modal.tab || 'Create',
+    set = (tab) => a.changeModal({ tab }),
     [kind, choose] = useState('text')
   if (m.type === 'addServer')
     return (

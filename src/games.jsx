@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   Gamepad2,
   Heart,
@@ -35,14 +35,14 @@ function start(a, g) {
     return
   if (a.player?.id !== g.id) void a.act('game', { op: 'start', id: g.id })
   a.play(g)
-  a.setMini(false)
-  a.close()
 }
 export function Games() {
   const a = useApp(),
     u = a.me,
-    [q, set] = useState(''),
-    [tab, select] = useState('All games')
+    q = a.where.q || '',
+    set = (q) => a.select({ q }, 'memory'),
+    tab = a.where.tab || 'All games',
+    select = (tab) => a.select({ tab })
   const pick = (g) => a.open('game', { id: g.id })
   const featured = a.games.find((g) => g.id === 'blockworld') || a.games[0]
   const playing = Object.values(a.peers).filter((v) => u.friends.includes(v.id) && v.game)
@@ -197,7 +197,8 @@ export function Games() {
 export function GameModal() {
   const a = useApp(),
     g = a.games.find((g) => g.id === a.modal.id),
-    [friends, set] = useState(false),
+    friends = !!a.modal.friends,
+    set = (friends) => a.changeModal({ friends }),
     [scores] = useRemote('scores', { game: a.modal.id, friends })
   if (!g) return <Modal title="No longer available" />
   return (
@@ -240,8 +241,15 @@ export function GameModal() {
           {g.tags.join().includes('Touch') ? 'Touch supported' : 'Browser game · controls vary by game'} ·{' '}
           {duration(a.me.play[g.id]?.seconds)} played here
         </small>
-        <details>
-          <summary>Leaderboards & tournaments</summary>
+        <details open={!!a.modal.leaders}>
+          <summary
+            onClick={(e) => {
+              e.preventDefault()
+              a.changeModal({ leaders: !a.modal.leaders })
+            }}
+          >
+            Leaderboards & tournaments
+          </summary>
           <CheckRow label="Friends only" value={friends} change={set} />
           {!scores?.length && <p>No scores received from this game yet.</p>}
           {scores?.map((x, i) => (

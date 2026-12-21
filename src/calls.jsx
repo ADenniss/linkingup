@@ -15,7 +15,9 @@ import {
   Play,
   Pause,
 } from 'lucide-react'
-import { Avatar, Icon, useApp, roomName } from './ui.jsx'
+import { createPortal } from 'react-dom'
+import { Avatar, Icon, useApp, roomName, request } from './ui.jsx'
+import { useCallAlerts } from './call-alerts.js'
 import { tracks } from '../shared.js'
 
 function tone(ctx, freq, at, length, amplitude = 0.09) {
@@ -81,10 +83,11 @@ export function Song({ name }) {
     </button>
   )
 }
-export function useCall({ data, signal, toast, connected }) {
+export function useCall({ data, signal, toast, connected, navigation }) {
   const [room, setRoom] = useState(''),
-    [min, setMin] = useState(false),
-    [ring, setRing] = useState(null),
+    [dismissed, setDismissed] = useState(''),
+    [joining, setJoining] = useState(false),
+    [joinError, setJoinError] = useState(null),
     [muted, setMute] = useState(false),
     [deaf, setDeaf] = useState(false),
     [screen, setScreen] = useState(false),
@@ -95,6 +98,20 @@ export function useCall({ data, signal, toast, connected }) {
   const store = useRef({ peers: new Map(), tracks: [], room: '', muted: false }),
     s = store.current,
     p = data?.me.prefs || {}
+  const pending = data?.incomingCall
+  const ring =
+    connected && !room && pending?.until > Date.now() && dismissed !== pending.alert ? pending : null
+  const min = navigation.call !== since
+  const setMin = (value) => navigation.layer('call', value ? undefined : since)
+  useCallAlerts(ring, data, chime)
+  async function decline() {
+    setDismissed(ring.alert)
+    try {
+      await request('/api/decline', { alert: ring.alert })
+    } catch (error) {
+      toast(error.message)
+    }
+  }
   const toggleMute = () => {
     s.muted = !s.muted
     setMute(s.muted)
@@ -105,11 +122,13 @@ export function useCall({ data, signal, toast, connected }) {
     setDeaf(s.deaf)
     if (s.audio) s.audio.enabled = !s.muted && !s.deaf
   }
-  function leave() {
-    if (s.room) signal({ type: 'leave' })
+  function leave(unloading = false) {
+    if (s.room) {
+      signal({ type: 'leave' })
+      if (!unloading) navigation.endLayer('call', s.since)
+    }
     s.room = ''
     setRoom('')
-    setRing(null)
     update({})
     setScreen(false)
     setCamera(false)
@@ -121,18 +140,21 @@ export function useCall({ data, signal, toast, connected }) {
     s.starting = false
   }
   const cameraInput = () => (p.camera ? { deviceId: { ideal: p.camera } } : true)
-  async function join(id, video = false) {
+  async function join(id, video = false, answer) {
     if (s.room === id) {
       setMin(false)
       return
     }
     if (s.starting) return
+    const error = (message) => (answer ? setJoinError({ alert: answer.alert, message }) : toast(message))
     if (!connected || !navigator.mediaDevices) {
-      toast('Calls require a secure connection and browser media access.')
+      error('Calls require a secure connection and browser media access.')
       return
     }
     if (s.room) leave()
-    s.starting = true
+    const attempt = (s.starting = {})
+    setJoinError(null)
+    setJoining(true)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -142,6 +164,10 @@ export function useCall({ data, signal, toast, connected }) {
         },
         video: video && cameraInput(),
       })
+      if (s.starting !== attempt || (answer && answer.until <= Date.now())) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
       s.audio = stream.getAudioTracks()[0]
       s.audio.enabled = !s.muted && !s.deaf
       s.video = stream.getVideoTracks()[0]
@@ -149,14 +175,15 @@ export function useCall({ data, signal, toast, connected }) {
       localStream(stream)
       s.room = id
       setRoom(id)
-      setSince(Date.now())
-      setMin(false)
-      setRing(null)
-      signal({ type: 'join', room: id, video })
+      s.since = Date.now()
+      setSince(s.since)
+      navigation.layer('call', s.since)
+      signal({ type: 'join', room: id, video, answer: answer?.alert })
     } catch (e) {
-      toast('Call unavailable. Check your microphone and camera permissions.')
+      error('Call unavailable. Check your microphone and camera permissions.')
     } finally {
       s.starting = false
+      setJoining(false)
     }
   }
   function replace() {
@@ -232,11 +259,6 @@ export function useCall({ data, signal, toast, connected }) {
     return peer
   }
   async function event(e) {
-    if (e.type === 'ring' && !s.room) {
-      setRing(e)
-      setTimeout(() => setRing((v) => (v === e ? null : v)), 30000)
-      return
-    }
     if (e.type === 'removed') return leave()
     if (e.type === 'error' && e.call) leave()
     if (e.room !== s.room || !s.room) return
@@ -288,14 +310,18 @@ export function useCall({ data, signal, toast, connected }) {
     if (!connected) leave()
   }, [connected])
   useEffect(() => {
-    if (ring && !data?.rooms.find((x) => x.id === ring.room)?.call.length) setRing(null)
-  }, [data?.rooms])
+    const release = () => leave(true)
+    window.addEventListener('pagehide', release)
+    return () => window.removeEventListener('pagehide', release)
+  }, [])
   return {
     room,
     min,
     setMin,
     ring,
-    setRing,
+    decline,
+    joining,
+    joinError: ring && joinError?.alert === ring.alert ? joinError.message : null,
     muted,
     deaf,
     screen,
@@ -339,23 +365,96 @@ function Tile({ id, stream, video, self }) {
     </div>
   )
 }
+// A native modal joins the browser's top layer above settings, the image
+// viewer and fullscreen games. Keep the underlying app mounted throughout.
+function CallDialog({ children, label, className, cancel, incoming = false }) {
+  const a = useApp()
+  const ref = useRef()
+  useEffect(() => {
+    const d = ref.current
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    d.showModal()
+    return () => d.close()
+  }, [a.modal?.type, a.modal?.id])
+  return (
+    <dialog
+      ref={ref}
+      role={incoming ? 'alertdialog' : 'dialog'}
+      aria-label={label}
+      className={className}
+      onCancel={(event) => {
+        event.preventDefault()
+        cancel()
+      }}
+    >
+      {children}
+    </dialog>
+  )
+}
+function IncomingCall() {
+  const a = useApp(),
+    c = a.call,
+    ring = c.ring
+  const caller = a.peers[ring.id]
+  const group = a.rooms.find((room) => room.id === ring.room && room.kind === 'group')
+  const Answer = ring.video ? Video : Phone
+  const kind = ring.video ? 'Incoming video call' : 'Incoming voice call'
+  return (
+    <CallDialog
+      className="incomingCall"
+      incoming
+      label={kind + ' from ' + ring.name}
+      cancel={() => {
+        if (!c.joining) c.decline()
+      }}
+    >
+      <div className="callIdentity">
+        <div className="callType">
+          <Answer size={16} />
+          {kind}
+        </div>
+        <div className="callerPortrait">
+          <Avatar user={caller} status={false} size={92} />
+        </div>
+        <h2>{ring.name}</h2>
+        <p>{c.joining ? 'Connecting…' : group?.name || 'linkingup'}</p>
+      </div>
+      <div className="answerRow">
+        <button type="button" className="decline" disabled={c.joining} onClick={c.decline}>
+          <span>
+            <PhoneOff size={26} />
+          </span>
+          Decline
+        </button>
+        <button
+          type="button"
+          className="answer"
+          disabled={c.joining}
+          onClick={() => c.join(ring.room, ring.video, ring)}
+        >
+          <span>
+            <Answer size={26} />
+          </span>
+          Answer
+        </button>
+      </div>
+      {c.joinError && <p role="status">{c.joinError}</p>}
+    </CallDialog>
+  )
+}
 export function CallSurface() {
   const a = useApp(),
     c = a.call,
     r = a.rooms.find((r) => r.id === c.room),
     time = Math.max(0, Math.floor((a.now - c.since) / 1000))
-  if (c.ring)
-    return (
-      <div className="ring card row">
-        <Avatar user={a.peers[c.ring.id]} />
-        <b>{a.peers[c.ring.id]?.name} is calling</b>
-        <Icon icon={Phone} label="Answer" onClick={() => c.join(c.ring.room, c.ring.video)} />
-        <Icon icon={PhoneOff} label="Decline" onClick={() => c.setRing(null)} />
-      </div>
-    )
+  const [host, setHost] = useState(null)
+  useEffect(() => {
+    setHost(a.modal ? document.querySelector('dialog:has(.modalContent)') : null)
+  }, [a.modal?.type, a.modal?.id, a.modal?.item?.id])
+  if (c.ring) return <IncomingCall />
   if (!c.room) return null
-  return (
-    <div className={'call ' + (c.min ? 'mini' : '')}>
+  const content = (
+    <>
       <div className="row">
         <button className="grow ellipsis" onClick={() => c.setMin(false)}>
           {roomName(r, a)} · {Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')}
@@ -380,8 +479,16 @@ export function CallSurface() {
         <Icon icon={c.deaf ? HeadphoneOff : Headphones} label="Toggle deafen" onClick={c.toggleDeaf} />
         <Icon icon={c.camera ? Video : VideoOff} label="Toggle camera" onClick={c.toggleVideo} />
         <Icon icon={c.screen ? ScreenShareOff : ScreenShare} label="Share screen" onClick={c.share} />
-        <Icon icon={PhoneOff} className="hangup" label="Disconnect" onClick={c.leave} />
+        <Icon icon={PhoneOff} className="hangup" label="Disconnect" onClick={() => c.leave()} />
       </div>
-    </div>
+    </>
   )
+  if (!c.min)
+    return (
+      <CallDialog label="In call" className="call" cancel={() => c.setMin(true)}>
+        {content}
+      </CallDialog>
+    )
+  const bar = <div className="call mini">{content}</div>
+  return host && a.modal ? createPortal(bar, host) : bar
 }

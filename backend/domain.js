@@ -23,7 +23,7 @@ export function push(ids, event) {
     for (const socket of online.get(id) || []) if (socket.readyState === 1) socket.send(JSON.stringify(event))
 }
 export const invalidate = (...ids) => push(ids.flat(), { type: 'refresh' })
-export function notify(id, text, room, kind = 'general') {
+export function notify(id, text, room, kind = 'general', details = {}) {
   const user = get('users', id)
   if (
     !user ||
@@ -33,8 +33,35 @@ export function notify(id, text, room, kind = 'general') {
     user.prefs[kind] === false
   )
     return
-  const alert = put('alerts', { user: id, text: clean(text, 300), at: Date.now(), room, kind })
-  push([id], { type: 'notification', alert })
+  const alert = put('alerts', { user: id, text: clean(text, 300), at: Date.now(), room, kind, ...details })
+  if (!details.message || user.status !== 'dnd') push([id], { type: 'notification', alert })
+  return alert
+}
+// A notification is an invitation to this specific call, never to a
+// subsequent call in the same conversation. Check access again on answer.
+export function incomingCall(u) {
+  if (!calls.size || u.prefs.calls === false || u.status === 'dnd') return null
+  const alert = by(
+    'alerts',
+    'user',
+    u.id,
+    "AND body->>'kind'='calls' ORDER BY body->>'at' DESC, rowid DESC LIMIT 1",
+  )[0]
+  const call = alert?.call
+  if (!call || call.until <= Date.now() || u.muted.includes(alert.room)) return null
+  const list = calls.get(alert.room)
+  if (!list || list.get(call.id)?.callId !== call.key || list.has(u.id)) return null
+  const caller = get('users', call.id)
+  if (blocked(u, caller) || !get('rooms', alert.room)?.users?.includes(u.id)) return null
+  return { ...call, room: alert.room, alert: alert.id, name: caller.name }
+}
+
+export function dismissCall(u, id) {
+  const alert = get('alerts', id)
+  check(alert && alert.user === u.id && alert.kind === 'calls')
+  delete alert.call
+  put('alerts', alert)
+  invalidate(u.id)
 }
 export function userDefaults(handle, name, avatar, zone) {
   const u = {
@@ -313,6 +340,7 @@ export function state(u) {
     me,
     peers: Object.fromEntries([...peers].map((id) => [id, person(get('users', id), u)]).filter((e) => e[1])),
     outgoing,
+    incomingCall: incomingCall(u),
     servers,
     rooms,
     bots: botList.map((b) => botView(b, u)),

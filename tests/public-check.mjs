@@ -139,12 +139,39 @@ if (!live) {
   await v.req('/api/do/admin', {}, 403)
   const room = (await u.req('/api/do/conversation', { users: [other.id] })).room
   const socket = await v.ws()
-  const seen = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error('Missing live message')), 4000)
-    socket.on('message', (m) => {
-      if (JSON.parse(m).type === 'message') {
+  const { key } = await v.req('/api/call-alerts')
+  assert.equal(Buffer.from(key, 'base64url').length, 65)
+  await v.req('/api/call-alerts', { endpoint: 'https://example.test/invalid' }, 400)
+  const call = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('Missing call notification')), 4000)
+    socket.on('message', (message) => {
+      const event = JSON.parse(message)
+      if (event.type === 'notification' && event.alert.kind === 'calls') {
         clearTimeout(timer)
         resolve()
+      }
+    })
+  })
+  const caller = await u.ws()
+  caller.send(JSON.stringify({ type: 'join', room, video: true }))
+  await call
+  const pending = (await v.req('/api/incoming')).call
+  assert.equal(pending.id, user.id)
+  assert.equal(pending.video, true)
+  await v.req('/api/decline', { alert: pending.alert })
+  assert.equal((await v.req('/api/incoming')).call, null)
+  caller.terminate()
+  console.log('Call invitation, decline and device alert setup passed')
+  const seen = new Promise((resolve, reject) => {
+    let message, alert
+    const timer = setTimeout(() => reject(Error('Missing live message notification')), 4000)
+    socket.on('message', (m) => {
+      const event = JSON.parse(m)
+      if (event.type === 'message') message = event.id
+      if (event.type === 'notification' && event.alert.kind === 'messages') alert = event.alert
+      if (message && alert?.message === message) {
+        clearTimeout(timer)
+        resolve(alert)
       }
     })
   })
@@ -152,8 +179,16 @@ if (!live) {
   f.set('file', new File(['private upload'], 'message.txt', { type: 'text/plain' }))
   const file = await u.req('/api/file', f)
   await v.req('/files/' + file.id, null, 403)
-  await u.req('/api/do/send', { file: file.id, room, text: 'Testing' })
-  await seen
+  const sent = await u.req('/api/do/send', { file: file.id, room, text: 'Testing' })
+  const alert = await seen
+  assert.equal(alert.from, user.id)
+  assert.equal(alert.user, other.id)
+  assert.equal(alert.room, room)
+  assert.equal(alert.message, sent.id)
+  assert.equal(alert.text, 'Testing')
+  assert.deepEqual((await v.req('/api/pending-alerts', {})).messages, [])
+  await v.req('/api/do/seen', { room, last: sent.id })
+  assert.ok((await v.req('/api/state')).alerts.find((a) => a.id === alert.id).read)
   socket.terminate()
   assert.equal(await v.req('/files/' + file.id), 'private upload')
   await req('/files/' + file.id, null, 403)

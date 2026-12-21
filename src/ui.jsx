@@ -207,14 +207,20 @@ export function Field({ label, children, help, ...props }) {
     </label>
   )
 }
-export function CheckRow({ label, value, change, help }) {
+export function CheckRow({ label, value, change, help, disabled }) {
   return (
     <label className="toggleRow">
       <span>
         {label}
         {help && <small>{help}</small>}
       </span>
-      <input role="switch" type="checkbox" checked={!!value} onChange={(e) => change(e.target.checked)} />
+      <input
+        role="switch"
+        type="checkbox"
+        disabled={disabled}
+        checked={!!value}
+        onChange={(e) => change(e.target.checked)}
+      />
     </label>
   )
 }

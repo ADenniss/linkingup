@@ -222,8 +222,8 @@ export class Workspace extends DurableObject {
     })
   }
   saveSocket(ws) {
-    const { user, room, streaming, session, until } = ws
-    ws.serializeAttachment({ user, room, streaming, session, until })
+    const { user, room, callId, hidden, streaming, session, until } = ws
+    ws.serializeAttachment({ user, room, callId, hidden, streaming, session, until })
   }
   webSocketMessage(ws, raw) {
     return scoped(this.rt, () => {

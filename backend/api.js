@@ -21,10 +21,20 @@ import {
 import { timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { action } from './actions.js'
-import { userDefaults, state, visibleMessages, roomFor, invalidate, contacts } from './domain.js'
+import {
+  userDefaults,
+  state,
+  visibleMessages,
+  roomFor,
+  invalidate,
+  contacts,
+  incomingCall,
+  dismissCall,
+} from './domain.js'
 import { refresh } from './catalog.js'
 import { demo } from './sample.js'
 import { release } from './bots.js'
+import { applicationKey, pendingAlerts, setDevicePush } from './call-push.js'
 import { reconcile, revoke } from './events.js'
 const limiter = scopedMap('limiter')
 export function rate(id, max = 25, ms = 60000) {
@@ -183,12 +193,42 @@ export function routes(app, { site, sendReset }) {
   })
   app.get('/api/state', (req, res) => {
     rate('state' + req.user.id, 360)
-    res.json(state(req.user))
+    const device = get('sessions', session(req))
+    res.json({ ...state(req.user), callPush: !!device?.callPush, messagePush: !!device?.messagePush })
+  })
+  app.get('/api/incoming', (req, res) => {
+    rate('incoming' + req.user.id, 60)
+    res.json({ call: incomingCall(req.user), silent: req.user.prefs.sound === false })
+  })
+  app.post('/api/decline', (req, res) => {
+    rate('decline' + req.user.id, 60)
+    dismissCall(req.user, req.body.alert)
+    res.json({})
+  })
+  app.post('/api/pending-alerts', (req, res) => {
+    rate('pending' + req.user.id, 180)
+    res.json(pendingAlerts(session(req), req.user))
+  })
+  app.get('/api/call-alerts', async (req, res) => {
+    check(!req.user.guest, 'Sign in to enable device alerts.')
+    rate('push' + req.user.id, 30)
+    res.json({ key: await applicationKey() })
+  })
+  app.post('/api/call-alerts', (req, res) => {
+    check(!req.user.guest, 'Sign in to enable device alerts.')
+    rate('push' + req.user.id, 30)
+    const subscribed = setDevicePush(session(req), req.body.endpoint, req.body.kind)
+    res.json({ subscribed })
   })
   app.get('/api/messages/:id', (req, res) => {
     const u = req.user,
       r = roomFor(u, req.params.id)
     rate('messages' + u.id, 360)
+    if (req.query.around) {
+      const target = get('messages', req.query.around)
+      if (target?.room !== r.id || u.blocked.includes(target.from)) return res.json([])
+      return res.json(visibleMessages(u, r, target.at + 1))
+    }
     const result = visibleMessages(
       u,
       r,

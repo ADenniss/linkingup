@@ -34,6 +34,7 @@ import {
   botView,
 } from './domain.js'
 import { moderate, botAction, runBots, tryBot } from './bots.js'
+import { pushMessage } from './call-push.js'
 import { channelTypes, permissions } from '../shared.js'
 
 const people = (u, ids) =>
@@ -224,6 +225,15 @@ function eraseRoom(r) {
   db.prepare("DELETE FROM messages WHERE body->>'room'=?").run(r.id)
   del('rooms', r.id)
 }
+function messagePreview(m) {
+  if (m.text) return m.text
+  if (m.game) return 'Shared a game'
+  if (m.art) return m.sticker ? 'Sent a sticker' : 'Sent an emoji'
+  if (m.file?.type.startsWith('audio/')) return 'Sent a voice message'
+  if (m.file?.type.startsWith('image/')) return 'Shared a photo'
+  if (m.file?.type.startsWith('video/')) return 'Shared a video'
+  return 'Shared a file'
+}
 function send(u, b) {
   const r = roomFor(u, b.room, true),
     s = get('servers', r.server)
@@ -276,12 +286,20 @@ function send(u, b) {
   const m = post(r, u.id, text, extra)
   u.seen[r.id] = m.at
   put('users', u)
+  const mentions = new Set((m.text || '').toLowerCase().match(/(?<![a-z0-9_])@[a-z0-9_]+/g))
+  const replyTo = get('messages', extra.reply)?.from
   for (const id of audience(r)) {
     const v = get('users', id)
     if (id === u.id || blocked(u, v)) continue
-    const ping = m.text.toLowerCase().includes('@' + v.handle) || get('messages', extra.reply)?.from === id
-    if (!s || ping || v.prefs.allServers)
-      notify(id, u.name + ' · ' + (m.text || 'Shared an attachment'), r.id, ping ? 'mentions' : 'messages')
+    const ping = mentions.has('@' + v.handle) || replyTo === id
+    if (s && !ping && !v.prefs.allServers) continue
+    const alert = notify(id, messagePreview(m), r.id, ping ? 'mentions' : 'messages', {
+      message: m.id,
+      from: u.id,
+      sender: u.name,
+      at: m.at,
+    })
+    if (alert && v.status !== 'dnd') pushMessage(alert)
   }
   if (s) runBots(s, r, u, text.startsWith('/') ? 'command' : 'message', text)
   return { id: m.id }
@@ -471,12 +489,23 @@ export function action(u, op, b) {
       if (last?.room === r.id && last.at > (u.seen[r.id] || 0)) {
         u.seen[r.id] = last.at
         put('users', u)
+        db.prepare(
+          `UPDATE alerts SET body=json_set(body,'$.read',json('true'))
+           WHERE body->>'user'=? AND body->>'room'=? AND body->>'at'<=?
+           AND body->>'message' IS NOT NULL AND body->>'read' IS NULL`,
+        ).run(u.id, r.id, last.at)
         if (!r.server && u.prefs.readReceipts !== false)
           push(audience(r), { type: 'seen', room: r.id, by: u.id, at: last.at })
       }
       return
     }
     case 'alerts':
+      if (b.id !== undefined) {
+        const alert = get('alerts', b.id)
+        check(alert?.user === u.id)
+        if (!alert.read) put('alerts', { ...alert, read: true })
+        return
+      }
       for (const a of by('alerts', 'user', u.id)) if (!a.read) put('alerts', { ...a, read: true })
       return
     case 'send':

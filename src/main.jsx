@@ -53,6 +53,8 @@ import { Communities, ServerModal } from './servers.jsx'
 import { Games, GameModal, Player } from './games.jsx'
 import { Bots, BotModal, Editor } from './bots.jsx'
 import { useCall, CallSurface, chime } from './calls.jsx'
+import { MessageBanners, useMessageAlerts } from './message-alerts.jsx'
+import { useNavigation } from './navigation.js'
 import './style.css'
 
 const channelIcons = {
@@ -159,14 +161,15 @@ function ProfileStrip() {
 }
 function Sidebar() {
   const a = useApp(),
-    [q, search] = useState(''),
+    q = a.where.sidebar || '',
+    search = (sidebar) => a.select({ sidebar }, 'memory'),
     ref = useRef(),
     s = a.server
   useEffect(() => {
     const f = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault()
-        a.setDrawer(true)
+        if (innerWidth <= 870) a.setDrawer(true)
         ref.current?.querySelector('input')?.focus()
       }
     }
@@ -276,7 +279,6 @@ function Sidebar() {
                   key={r.id}
                   className={'direct ' + (active ? 'selected ' : '') + (r.unread ? 'unread' : '')}
                   onClick={() => {
-                    search('')
                     a.chat(r.id)
                   }}
                 >
@@ -323,20 +325,13 @@ function BaseModals() {
   if (!m) return null
   if (m.type === 'ownerSetup')
     return (
-      <Modal
-        title="Set up the site owner"
-        close={() => {
-          history.replaceState(null, '', '/')
-          a.close()
-        }}
-      >
+      <Modal title="Set up the site owner">
         <Form
           save="Claim owner access"
           onSubmit={async (b) => {
             await request('/api/account', b)
             await a.refresh()
-            history.replaceState(null, '', '/')
-            a.go('owner')
+            a.go('owner', {}, true)
           }}
         >
           <p>
@@ -398,13 +393,15 @@ function BaseModals() {
             key={n.id}
             className={'notice ' + (n.read ? 'quiet' : '')}
             onClick={() => {
-              a.act('alerts')
+              if (n.message) return a.messageAlerts.open(n)
+              a.act('alerts', { id: n.id })
               if (n.room) a.chat(n.room)
               else a.go(n.kind === 'games' ? 'games' : n.kind === 'requests' ? 'friends' : 'bots')
             }}
           >
-            <Bell size={17} />
+            {n.message ? <MessageCircle size={17} /> : <Bell size={17} />}
             <span>
+              {n.sender && <b>{n.sender} · </b>}
               {n.text}
               <small>{ago(n.at)} ago</small>
             </span>
@@ -438,15 +435,12 @@ function BaseModals() {
 }
 function App() {
   const [data, set] = useState(null),
-    [where, nav] = useState({ page: 'chat' }),
-    [modal, show] = useState(null),
     [toastText, notice] = useState(''),
     [failure, fail] = useState(''),
-    [drawer, setDrawer] = useState(false),
     [connected, setLive] = useState(true)
   const [now, setNow] = useState(Date.now()),
-    [player, play] = useState(null),
-    [mini, setMini] = useState(false),
+    [player, setPlayer] = useState(null),
+    drafts = useRef(new Map()),
     [revision, rev] = useState(0)
   const [typing, setTyping] = useState({}),
     ref = useRef({}),
@@ -459,12 +453,15 @@ function App() {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => notice(''), 3800)
   }, [])
-  const close = () => show(null),
-    open = (type, opts = {}) => show({ ...opts, type })
   const refresh = useCallback(async () => {
     const n = ++sequence.current
     const d = await request('/api/state')
     if (n === sequence.current) {
+      if (ref.current.me && d.me.id !== ref.current.me.id) {
+        history.replaceState(null, '', location.pathname)
+        location.reload()
+        return d
+      }
       set(d)
       rev((v) => v + 1)
     }
@@ -481,15 +478,13 @@ function App() {
       return null
     }
   }
-  const go = (page, extras = {}) => {
-    nav({ page, ...extras })
-    show(null)
-    setDrawer(false)
-    if (player) setMini(true)
-  }
-  const chat = (id) => {
-    go('chat', { id })
-    localStorage.setItem('chat.' + data.me.id, id)
+  const navigation = useNavigation(data, refresh, toast)
+  const { where, drawer, modal, go, open, setDrawer, layer } = navigation
+  const chat = (id, jump) => go('chat', { id, jump })
+  const play = (game) => {
+    setPlayer(game)
+    if (game) layer('game', game.id)
+    else navigation.endLayer('game', player.id)
   }
   const gotoServer = (id) => {
     const r = data.rooms.find((r) => r.server === id)
@@ -503,35 +498,32 @@ function App() {
   const signal = (e) => {
     if (socket.current?.readyState === 1) socket.current.send(JSON.stringify(e))
   }
-  const call = useCall({ data, signal, toast, connected })
-  const room = data?.rooms.find((r) => r.id === where.id),
+  const call = useCall({ data, signal, toast, connected, navigation })
+  const messageAlerts = useMessageAlerts(ref, data?.me.status === 'dnd')
+  const room = where.page === 'chat' && data?.rooms.find((r) => r.id === where.id),
     server = data?.servers.find((s) => s.id === room?.server)
   const a = {
     ...data,
+    ...navigation,
     page: where.page,
-    where,
+    drafts: drafts.current,
     room,
     server,
-    modal,
-    open,
-    close,
     toast,
     refresh,
     act,
-    go,
     chat,
     home,
     gotoServer,
-    drawer,
-    setDrawer,
     connected,
     call,
+    messageAlerts,
     now,
     typing,
     player,
     play,
-    mini,
-    setMini,
+    mini: navigation.game !== player?.id,
+    setMini: (mini) => layer('game', mini ? undefined : player.id),
     signal,
     revision,
     auth: (tab = 'Sign up') => open('auth', { tab }),
@@ -550,32 +542,8 @@ function App() {
         await request('/api/auth', { op: 'guest', zone })
         d = await refresh()
       }
-      if (d.me.zone !== zone) await api('prefs', { zone }).then(refresh)
-      const id = localStorage.getItem('chat.' + d.me.id)
-      const r = d.rooms.find((r) => r.id === id) || d.rooms.find((r) => !r.server) || d.rooms[0]
-      nav(r ? { page: 'chat', id: r.id } : { page: 'friends', tab: 'Add friend' })
-      const [kind, token] = location.hash.slice(1).split('/')
-      if (location.pathname === '/owner' && !kind) {
-        if (d.me.guest) open('auth', { tab: 'Sign up', ownerSetup: true })
-        else if (d.me.owner) {
-          history.replaceState(null, '', '/')
-          nav({ page: 'owner' })
-        } else open('ownerSetup')
-      }
-      if (kind === 'reset') open('auth', { tab: 'Reset password', token })
-      if (kind === 'invite') {
-        if (d.me.guest) open('auth', { tab: 'Sign up' })
-        else {
-          const v = await api('server', { op: 'join', invite: token })
-          await refresh()
-          nav({ page: 'chat', id: v.room })
-          history.replaceState(null, '', '/')
-        }
-      }
-      if (kind === 'bot') {
-        const b = await api('lookup', { token })
-        open('bot', { id: b.id, item: b })
-      }
+      if (d.me.zone !== zone) d = await api('prefs', { zone }).then(refresh)
+      await navigation.start(d)
     })().catch((e) => (ref.current.me ? toast(e.message) : fail(e.message)))
   }, [])
   useEffect(() => {
@@ -599,6 +567,7 @@ function App() {
       ))
       ws.onopen = () => {
         setLive(true)
+        visibility()
         schedule()
       }
       ws.onmessage = (ev) => {
@@ -612,8 +581,10 @@ function App() {
           toast(e.message)
           app.call.event(e)
         } else app.call.event(e)
-        if (
+        if (e.type === 'notification' && e.alert.message) app.messageAlerts.receive(e.alert)
+        else if (
           e.type === 'notification' &&
+          e.alert.kind !== 'calls' &&
           app.me.status !== 'dnd' &&
           (app.room?.id !== e.alert.room || document.hidden)
         ) {
@@ -641,6 +612,13 @@ function App() {
       schedule()
       if (zone !== ref.current.me.zone) api('prefs', { zone }).catch(() => {})
     }
+    const visibility = () => signal({ type: 'visibility', hidden: document.hidden })
+    document.addEventListener('visibilitychange', visibility)
+    const onNotification = (event) => {
+      if (event.data?.type === 'check-call') schedule()
+      if (event.data?.type === 'open-message') ref.current.messageAlerts.open(event.data)
+    }
+    navigator.serviceWorker?.addEventListener('message', onNotification)
     window.addEventListener('focus', onFocus)
     return () => {
       closed = true
@@ -648,19 +626,21 @@ function App() {
       clearTimeout(retry)
       clearTimeout(update)
       socket.current?.close()
+      document.removeEventListener('visibilitychange', visibility)
+      navigator.serviceWorker?.removeEventListener('message', onNotification)
       window.removeEventListener('focus', onFocus)
     }
   }, [data?.me.id])
   useEffect(() => {
-    if (toastText && modal && document.querySelector('dialog')) {
+    if (toastText && modal && !call.ring && document.querySelector('dialog')) {
       const div = document.createElement('div')
       div.className = 'toast'
       div.textContent = toastText
       document.querySelector('dialog')?.appendChild(div)
       return () => div.remove()
     }
-  }, [toastText, modal])
-  if (!data)
+  }, [toastText, modal, call.ring?.alert])
+  if (!data || !navigation.ready)
     return (
       <div className="splash">
         <img src="/logo.svg" alt="" />
@@ -701,12 +681,13 @@ function App() {
         <Sidebar />
         <section className="workspace">
           {!connected && <div className="offline">Reconnecting to linkingup…</div>}
-          <Page key={a.page + ':' + (a.where.id || '')} />
+          <Page key={a.page + ':' + (where.id || where.copy || '')} />
         </section>
         {player && <Player key={player.id} />}
+        {modal && <BaseModals key={modal.type + (modal.id || modal.item?.id || '')} />}
         <CallSurface />
-        {modal && <BaseModals key={modal.type + (modal.id || '')} />}
-        {toastText && !modal && (
+        <MessageBanners />
+        {toastText && !modal && !call.ring && (
           <div role="status" className="toast">
             {toastText}
           </div>

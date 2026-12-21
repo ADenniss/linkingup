@@ -23,6 +23,7 @@ import {
   options,
   words,
 } from './ui.jsx'
+import { enableAlerts } from './call-alerts.js'
 import { chime } from './calls.jsx'
 
 export function PageTop({ title, children }) {
@@ -44,8 +45,10 @@ export function PageTop({ title, children }) {
 export function Friends() {
   const a = useApp(),
     u = a.me,
-    [tab, change] = useState(a.where.tab || 'All'),
-    [q, set] = useState('')
+    tab = a.where.tab || 'All',
+    change = (tab) => a.select({ tab, q: '' }),
+    q = a.where.q || '',
+    set = (q) => a.select({ q }, 'memory')
   const [found] = useRemote('find', { q: tab === 'Add friend' ? q : '' }, a.revision)
   const people = (tab === 'Pending' ? [...u.incoming, ...a.outgoing] : u.friends)
     .map((x) => a.peers[x])
@@ -57,14 +60,7 @@ export function Friends() {
       </PageTop>
       <div className="scroll">
         <div className="inner stack">
-          <Tabs
-            tabs={['All', 'Online', 'Pending', 'Add friend']}
-            active={tab}
-            change={(v) => {
-              change(v)
-              set('')
-            }}
-          />
+          <Tabs tabs={['All', 'Online', 'Pending', 'Add friend']} active={tab} change={change} />
           <SearchBox
             value={q}
             onChange={set}
@@ -149,13 +145,13 @@ export function Friends() {
 }
 function Auth() {
   const a = useApp(),
-    [tab, set] = useState(a.modal.tab),
+    tab = a.modal.tab,
+    set = (tab) => a.changeModal({ tab, done: false }),
     [avatar, choose] = useState('a0'),
-    [done, sent] = useState(false)
+    done = a.modal.done
   const signup = tab === 'Sign up',
     login = tab === 'Log in',
-    forgot = tab === 'Forgot password',
-    reset = tab === 'Reset password' || tab === 'Use recovery code'
+    forgot = tab === 'Forgot password'
   return (
     <Modal title={tab} className="auth">
       <div className="authLogo">
@@ -175,12 +171,11 @@ function Auth() {
               ...b,
               op: signup ? 'signup' : login ? 'login' : forgot ? 'forgot' : 'reset',
               zone,
-              token: a.modal.token || b.token,
+              token: tab === 'Reset password' ? a.modal.token : b.token,
               avatar: avatar.slice(1),
             })
-            if (forgot) return sent(true)
-            if (reset) history.replaceState(null, '', '/')
-            location.reload()
+            if (forgot) return a.changeModal({ done: true }, 'memory')
+            a.reload()
           }}
         >
           {signup && (
@@ -231,7 +226,6 @@ function Auth() {
       <button
         className="textLink authChange"
         onClick={() => {
-          sent(false)
           set(login ? 'Sign up' : 'Log in')
         }}
       >
@@ -375,7 +369,8 @@ function NewChat() {
     [ids, set] = useState([]),
     [name, rename] = useState(group?.name || ''),
     [icon, change] = useState(group?.icon || 'w0'),
-    [q, find] = useState('')
+    q = a.modal.q || '',
+    find = (q) => a.changeModal({ q }, 'memory')
   const list = a.me.friends
     .filter((x) => !group?.users.includes(x))
     .map((x) => a.peers[x])
@@ -435,7 +430,7 @@ const switches = {
     ['readReceipts', 'Send read receipts', true],
   ],
   Notifications: [
-    ['messages', 'Direct messages', true],
+    ['messages', 'Direct and group messages', true],
     ['mentions', 'Mentions and replies', true],
     ['calls', 'Incoming calls', true],
     ['requests', 'Friend requests', true],
@@ -451,10 +446,12 @@ export function SettingsPage() {
   const a = useApp(),
     u = a.me,
     p = u.prefs,
-    [tab, change] = useState('Profile'),
+    tab = a.modal.tab || 'Profile',
+    change = (tab) => a.changeModal({ tab }),
     [avatar, choose] = useState(u.avatar),
     [banner, cover] = useState(u.banner || 'w0'),
     [devices, list] = useState([]),
+    [subscribing, setSubscribing] = useState(false),
     [recovery, saveCode] = useState('')
   const save = (v) => a.act('prefs', v)
   const tabs = [
@@ -477,7 +474,7 @@ export function SettingsPage() {
   }, [])
   const logout = async () => {
     await request('/api/auth', { op: 'logout' })
-    location.reload()
+    a.reload()
   }
   return (
     <Modal title="Settings" wide className="settings">
@@ -543,7 +540,7 @@ export function SettingsPage() {
               <Form
                 onSubmit={async (b) => {
                   await request('/api/account', b)
-                  location.reload()
+                  a.reload()
                 }}
               >
                 <Field label="Username" name="handle" defaultValue={u.handle} required />
@@ -583,17 +580,17 @@ export function SettingsPage() {
                   type="button"
                   className="dangerText"
                   onClick={() => {
-                    const current = prompt('Enter your password to permanently delete your account.')
-                    if (current)
-                      a.confirm(
-                        'Delete account?',
-                        'Your conversations and bots cannot be restored.',
-                        async () => {
-                          await request('/api/account', { delete: true, current })
-                          location.reload()
-                        },
-                        'Delete permanently',
-                      )
+                    a.confirm(
+                      'Delete account?',
+                      'Your conversations and bots cannot be restored.',
+                      async () => {
+                        const current = prompt('Enter your password to permanently delete your account.')
+                        if (!current) throw new Error('Account deletion cancelled.')
+                        await request('/api/account', { delete: true, current })
+                        a.reload()
+                      },
+                      'Delete permanently',
+                    )
                   }}
                 >
                   Delete account
@@ -655,22 +652,67 @@ export function SettingsPage() {
                 </select>
               </Field>
             ))}
-          {switches[tab]?.map(([k, label, d]) => (
-            <CheckRow
-              key={k}
-              label={label}
-              value={p[k] ?? d}
-              change={async (value) => {
-                if (
-                  k === 'desktop' &&
-                  value &&
-                  (!window.Notification || (await Notification.requestPermission()) !== 'granted')
-                )
-                  return a.toast('Enable notifications in browser settings.')
-                save({ [k]: value })
-              }}
-            />
-          ))}
+          {switches[tab]
+            ?.filter(([key]) => key !== 'desktop' || window.top === window.self)
+            .map(([k, label, d]) => (
+              <CheckRow
+                key={k}
+                label={label}
+                value={p[k] ?? d}
+                help={k === 'desktop' ? 'Show alerts while linkingup is open in the background.' : undefined}
+                change={async (value) => {
+                  if (
+                    k === 'desktop' &&
+                    value &&
+                    (!window.Notification || (await Notification.requestPermission()) !== 'granted')
+                  )
+                    return a.toast('Enable notifications in browser settings.')
+                  save({ [k]: value })
+                }}
+              />
+            ))}
+          {tab === 'Notifications' &&
+            !u.guest &&
+            (window.top !== window.self ? (
+              <a
+                className="textLink"
+                href="/#/friends?modal=settings&section=Notifications"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open linkingup to enable device alerts ↗
+              </a>
+            ) : (
+              [
+                ['messages', 'Message alerts on this device', a.messagePush, 'sender'],
+                ['calls', 'Call alerts on this device', a.callPush, 'caller'],
+              ].map(([kind, label, enabled, person]) => (
+                <CheckRow
+                  key={kind}
+                  label={label}
+                  value={enabled}
+                  disabled={subscribing}
+                  help={
+                    subscribing
+                      ? 'Updating…'
+                      : 'Show the ' +
+                        person +
+                        '’s name even when this tab is closed. Requires notification permission.'
+                  }
+                  change={async (on) => {
+                    setSubscribing(true)
+                    try {
+                      await enableAlerts(on, kind)
+                      await a.refresh()
+                    } catch (error) {
+                      a.toast(error.message)
+                    } finally {
+                      setSubscribing(false)
+                    }
+                  }}
+                />
+              ))
+            ))}
           {tab === 'Notifications' && (
             <Field label="Notification tone">
               <select
@@ -719,7 +761,8 @@ export function Accounts() {
 }
 export function Owner() {
   const a = useApp(),
-    [q, set] = useState(''),
+    q = a.where.q || '',
+    set = (q) => a.select({ q }, 'memory'),
     [data, update] = useRemote('admin')
   const run = async (b) => {
     try {
@@ -756,8 +799,15 @@ export function Owner() {
                     </button>
                   </div>
                 )}
-                <details>
-                  <summary>Creation history · {u.history.length}</summary>
+                <details open={a.where.history === u.id}>
+                  <summary
+                    onClick={(e) => {
+                      e.preventDefault()
+                      a.select({ history: a.where.history === u.id ? null : u.id })
+                    }}
+                  >
+                    Creation history · {u.history.length}
+                  </summary>
                   {u.history.map((h) => (
                     <p key={h.id}>
                       {h.name} · {new Date(h.at).toLocaleString()}

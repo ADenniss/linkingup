@@ -759,6 +759,10 @@ em {
   padding: 11px clamp(17px, 1.85vw, 38px);
   position: relative;
 }
+.message.jumpTarget {
+  background: var(--mix);
+  box-shadow: inset 3px 0 var(--accent);
+}
 .message:hover {
   background: #8888a508;
 }
@@ -1361,6 +1365,10 @@ dialog.wide {
 }
 .notice {
   width: 100%;
+  overflow-wrap: anywhere;
+}
+.notice > svg {
+  flex: none;
 }
 .compact {
   padding: 13px 1px;
@@ -1447,8 +1455,68 @@ dialog.wide {
 .empty h3 {
   color: var(--body);
 }
-.toast,
-.ring {
+.messageBanners {
+  position: fixed;
+  top: calc(var(--bar) + 12px);
+  right: max(12px, env(safe-area-inset-right));
+  width: min(355px, calc(100vw - 24px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  z-index: 85;
+  pointer-events: none;
+}
+.messageBanner {
+  display: flex;
+  align-items: center;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow:
+    0 5px 18px #0002,
+    var(--shadow);
+  pointer-events: auto;
+  color: var(--text);
+}
+.messageBanner > .grow {
+  padding: 12px 6px 12px 15px;
+  gap: 12px;
+  border-radius: 15px;
+  font-size: 14px;
+}
+.messageBanner > .grow:hover {
+  background: var(--edge);
+}
+.messageBanner small {
+  color: var(--lav);
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+.messageBanner small svg {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.messageBanner .ellipsis {
+  display: block;
+  color: var(--body);
+}
+.messageBanner .icon {
+  align-self: flex-start;
+  margin: 7px 7px 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce) .messageBanner {
+    animation: messageIn 180ms ease-out;
+  }
+}
+@keyframes messageIn {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+.toast {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -1716,6 +1784,132 @@ dialog.wide {
 .block .icon {
   width: 24px;
 }
+.incomingCall {
+  text-align: center;
+  width: min(362px, 94vw);
+  padding: clamp(18px, 4dvh, 32px) 24px;
+  background:
+    radial-gradient(ellipse 90% 67% at 50% 32%, #634c9f99, transparent),
+    linear-gradient(155deg, #302c52, #19192c 78%);
+  border: 1px solid #d4caff35;
+  border-radius: 32px;
+  color: #fff;
+  max-height: 97dvh;
+  overflow: auto;
+}
+.incomingCall::backdrop {
+  background: #080817a8;
+  backdrop-filter: blur(10px);
+}
+.callType,
+.answerRow,
+.answerRow span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.callType {
+  font-size: 14px;
+  font-weight: 550;
+  gap: 8px;
+  color: #e1dbff;
+}
+.callerPortrait {
+  display: inline-flex;
+  border-radius: 50%;
+  position: relative;
+  margin: clamp(24px, 6dvh, 46px) 0 clamp(19px, 4dvh, 30px);
+  box-shadow:
+    0 0 0 7px #e2dcff24,
+    0 0 0 17px #d9cdff12;
+}
+.callerPortrait::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: inherit;
+  border: 2px solid #c9bfff73;
+  animation: ringPulse 1.9s ease-out infinite;
+}
+@keyframes ringPulse {
+  to {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .callerPortrait::before {
+    animation: none;
+  }
+}
+.callIdentity h2 {
+  font-size: 28px;
+  letter-spacing: -0.8px;
+  overflow-wrap: anywhere;
+}
+.callIdentity p {
+  color: #c3bed8;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.answerRow {
+  gap: clamp(40px, 15vw, 88px);
+  margin-top: clamp(22px, 6dvh, 48px);
+}
+.answerRow button {
+  flex-direction: column;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: 18px;
+  color: white;
+}
+.answerRow span {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  transition: transform 150ms;
+}
+.answerRow button:hover span {
+  transform: scale(1.06);
+}
+.answerRow .decline span {
+  background: #ed4059;
+}
+.answerRow .answer span {
+  background: #15ae6b;
+}
+.incomingCall > [role='status'] {
+  margin-top: 16px;
+}
+@media (max-height: 480px) and (min-width: 490px) {
+  .incomingCall[open] {
+    width: min(560px, 95vw);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+  }
+  .callerPortrait {
+    margin: 18px auto;
+    transform: scale(0.8);
+  }
+  .answerRow {
+    margin: 0;
+    gap: 26px;
+  }
+}
+dialog.call {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}
+dialog.call:not([open]) {
+  display: none;
+}
+dialog.call::backdrop {
+  background: #08081799;
+}
 .player,
 .call {
   position: fixed;
@@ -1805,6 +1999,7 @@ dialog.wide {
 }
 .controls {
   justify-content: center;
+  flex-wrap: wrap;
 }
 .controls .icon {
   height: 40px;
@@ -2119,9 +2314,6 @@ dialog.wide {
   }
   .toast {
     min-width: 80vw;
-  }
-  .ring {
-    width: 95vw;
   }
   .player.mini {
     bottom: 80px;

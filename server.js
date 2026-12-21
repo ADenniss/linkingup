@@ -48,7 +48,7 @@ app.use(['/api', '/files'], (req, res, next) => {
   check(req.user, 'Please sign in.', 401)
   next()
 })
-const { authorise, origin } = routes(app, {
+const { authorise, origin, session } = routes(app, {
   site,
   sendReset:
     process.env.SMTP_URL &&
@@ -105,7 +105,7 @@ app.use((err, req, res, next) => {
   if (status === 500) console.error(err)
   res.status(status).json({ error: status === 500 ? 'Something went wrong. Please try again.' : err.message })
 })
-realtime(http, authorise, origin)
+realtime(http, authorise, origin, session)
 seedCatalogue()
 if (process.env.OFFLINE !== '1') {
   const sync = () =>

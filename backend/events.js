@@ -1,5 +1,18 @@
-import { get, check } from './store.js'
-import { online, calls, contacts, push, notify, invalidate, roomFor, audience, blocked } from './domain.js'
+import { get, check, uid, runtime } from './store.js'
+import {
+  online,
+  calls,
+  contacts,
+  push,
+  notify,
+  invalidate,
+  roomFor,
+  audience,
+  blocked,
+  incomingCall,
+  dismissCall,
+} from './domain.js'
+import { pushCall } from './call-push.js'
 import { runBots } from './bots.js'
 
 function leave(ws) {
@@ -9,6 +22,7 @@ function leave(ws) {
   if (!list?.has(id)) return
   list.delete(id)
   delete ws.room
+  delete ws.callId
   delete ws.streaming
   ws.persist?.()
   for (const peer of list.values()) peer.send(JSON.stringify({ type: 'left', id, room }))
@@ -66,6 +80,10 @@ export function handleEvent(ws, raw, user) {
     e = JSON.parse(raw)
     if (!user) return ws.close(4001)
     if (e.type === 'leave') return leave(ws)
+    if (e.type === 'visibility') {
+      ws.hidden = !!e.hidden
+      return
+    }
     const r = roomFor(user, e.room, true),
       ids = audience(r).filter((x) => x !== id && !blocked(user, get('users', x)))
     if (e.type === 'stream' && ws.room === r.id) {
@@ -75,6 +93,8 @@ export function handleEvent(ws, raw, user) {
     }
     if (e.type === 'typing') return push(ids, { type: 'typing', room: r.id, id })
     if (e.type === 'join') {
+      const incoming = incomingCall(user)
+      if (e.answer) check(incoming?.alert === e.answer && incoming.room === r.id, 'This call has ended.')
       if (ws.room) leave(ws)
       const list = calls.get(r.id) || new Map()
       if (list.has(id)) {
@@ -83,14 +103,29 @@ export function handleEvent(ws, raw, user) {
         leave(previous)
       }
       check(list.size < 10, 'This call is full.')
+      if (incoming?.room === r.id) dismissCall(user, incoming.alert)
+      if (!list.size && !r.server && !user.guest) {
+        const limiter = runtime().limiter
+        const key = 'call:' + id
+        if (!(limiter.get(key)?.until > Date.now())) limiter.set(key, { n: 0, until: Date.now() + 60000 })
+        check(++limiter.get(key).n <= 12, 'Please wait before starting another call.', 429)
+      }
       ws.room = r.id
+      ws.callId = uid()
       ws.send(JSON.stringify({ type: 'peers', room: r.id, ids: [...list.keys()] }))
       if (!list.size && !r.server)
         for (const other of ids) {
           const v = get('users', other)
           if (v.prefs.calls === false || v.muted.includes(r.id) || v.status === 'dnd') continue
-          push([other], { type: 'ring', room: r.id, id, video: !!e.video })
-          notify(other, user.name + ' called', r.id, 'calls')
+          notify(other, user.name + ' called', r.id, 'calls', {
+            call: {
+              key: ws.callId,
+              id,
+              video: !!e.video,
+              until: Date.now() + 30000,
+            },
+          })
+          if (!v.sample) pushCall(other)
         }
       list.set(id, ws)
       calls.set(r.id, list)
