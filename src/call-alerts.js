@@ -50,8 +50,7 @@ export function useNotificationPrompt(data, refresh, connected) {
     if (['messages', 'calls', 'both'].includes(choice)) restoreAlerts(id, choice, refresh).catch(() => {})
   }, [id])
 
-  // A restored session can stay open for days without another login. Check
-  // eligibility when the person returns, without reloading or disturbing drafts.
+  // Check in place, even when the tab stays visible and the socket stays open.
   useEffect(() => {
     if (!id || subscribed) {
       setPrompt(null)
@@ -85,11 +84,30 @@ export function useNotificationPrompt(data, refresh, connected) {
       if (event.key === choiceKey(id) && event.newValue) close()
     }
     check()
+    // Permissions API support varies. A local check also covers browsers
+    // which expose permission changes without sending a change event.
+    let permissionStatus
+    let disposed = false
+    if (!embedded && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'notifications' })
+        .then((status) => {
+          if (disposed) return
+          permissionStatus = status
+          status.addEventListener('change', check)
+          check()
+        })
+        .catch(() => {})
+    }
+    const interval = setInterval(check, 15000)
     window.addEventListener('focus', check)
     window.addEventListener('pageshow', check)
     document.addEventListener('visibilitychange', check)
     window.addEventListener('storage', sync)
     return () => {
+      disposed = true
+      clearInterval(interval)
+      permissionStatus?.removeEventListener('change', check)
       window.removeEventListener('focus', check)
       window.removeEventListener('pageshow', check)
       document.removeEventListener('visibilitychange', check)

@@ -29,7 +29,7 @@ Incoming voice and video calls appear over the current screen for up to 30 secon
 
 Direct messages, group messages, mentions and replies show a banner with the sender and a preview. Choose the banner to open the message, or dismiss it and find the message later under **Notifications**. Reading a chat clears its message alerts. To see every server message, turn on **Settings → Notifications → All server messages**. Mutes, blocks and Do Not Disturb silence banners and device alerts.
 
-Linkingup checks for notification permission when you sign up, sign in, reopen an existing session, return to the tab or reconnect. If you haven’t made a choice, select **Allow notifications** and approve the browser request to enable messages and calls. In Azza Games, choose **Open linkingup** to finish in a new tab. **Not now** dismisses the prompt for this account on this browser. You can change each alert type separately in **Settings → Notifications**.
+Linkingup checks for notification permission while a signed-in tab is open. It listens for browser permission changes and checks locally every 15 seconds while the tab is visible. You can keep the page open and continue your conversation. If you haven’t made a choice, select **Allow notifications** and approve the browser request to enable messages and calls. In Azza Games, choose **Open linkingup** to finish in a new tab. **Not now** dismisses the prompt for this account on this browser. You can change each alert type separately in **Settings → Notifications**.
 
 Your lock screen may show the sender's or caller's name. Message text stays inside linkingup. Alerts while the site is closed require Web Push. On iPhone, open linkingup from the Home Screen.
 

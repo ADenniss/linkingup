@@ -75,13 +75,30 @@ const chosen = (p, title) => p.locator('button.chosen').filter({ hasText: title 
 const length = (p) => p.evaluate(() => history.length)
 async function returningSession() {
   // Start with a valid session cookie, as if the person signed in before the update.
-  const tab = await browser.newPage()
+  const context = await browser.newContext()
+  const tab = await context.newPage()
   tab.setDefaultTimeout(6500)
   const auth = await tab.request.post(base + '/api/auth', {
     headers: { 'X-Linkingup': '1', Origin: base },
     data: { op: 'login', handle: 'alexis', password: 'Temporary-account-78', zone: 'UTC' },
   })
   assert.ok(auth.ok())
+  // Change site permission without a focus event, navigation or socket restart.
+  const open = await context.newPage()
+  open.setDefaultTimeout(6000)
+  await context.grantPermissions(['notifications'], { origin: base })
+  await open.goto(base)
+  const field = open.getByPlaceholder('Find someone by username')
+  await field.fill('unfinished search')
+  const started = await open.evaluate(() => performance.timeOrigin)
+  assert.equal(await open.locator('.notificationPrompt').count(), 0)
+  await context.clearPermissions()
+  await shown(open, '.notificationPrompt')
+  assert.equal(await field.inputValue(), 'unfinished search')
+  assert.equal(await open.evaluate(() => performance.timeOrigin), started)
+  await open.close()
+  console.log('A permission change prompted in the same open page without losing input')
+
   await tab.addInitScript(() => {
     window.permission = 'default'
     window.hiddenTab = true
@@ -124,6 +141,15 @@ async function returningSession() {
   await shown(tab, selector)
   await permission('denied', 'focus')
   await hidden(tab, selector)
+  // The local fallback also works without a browser permissions event.
+  await tab.evaluate(() => {
+    window.permission = 'default'
+    window.previousSocket = window.currentSocket
+  })
+  await tab.locator(selector).waitFor({ timeout: 18000 })
+  assert.equal(await tab.evaluate(() => window.currentSocket === window.previousSocket), true)
+  await permission('denied', 'focus')
+  await hidden(tab, selector)
   await tab.evaluate(() => window.currentSocket.close())
   await shown(tab, '.offline')
   await tab.evaluate(() => {
@@ -137,7 +163,7 @@ async function returningSession() {
   await hidden(tab, selector)
   assert.equal(await tab.evaluate(() => window.permissionRequests), 0)
   assert.equal(tab.url(), firstUrl)
-  await tab.close()
+  await context.close()
   console.log('Existing session, visibility, focus, page restore, reconnect and dismissal passed')
 }
 let p, q

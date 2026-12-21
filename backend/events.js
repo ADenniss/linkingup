@@ -58,6 +58,21 @@ export function connect(ws, restored = false) {
   }
   if (!restored) invalidate(contacts(id))
 }
+
+// Tabs from the previous release re-evaluate notification permission on a
+// normal reconnect. Unlike session expiry (4001), this keeps the page mounted.
+export function checkLegacyTab(ws) {
+  if (ws.checkedAlerts || ws.readyState !== 1) return
+  ws.checkedAlerts = true
+  ws.persist?.()
+  if (ws.hidden || ws.room) return
+  const session = get('sessions', ws.session)
+  if (!session || session.user !== ws.user || session.callPush || session.messagePush) return
+  const user = get('users', ws.user)
+  if (!user || user.guest || user.sample || user.prefs.desktop || incomingCall(user)) return
+  ws.close(4003, 'Check notification preferences')
+}
+
 export function disconnect(ws) {
   const id = ws.user
   leave(ws)

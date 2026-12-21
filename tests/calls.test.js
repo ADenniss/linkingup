@@ -10,7 +10,7 @@ const { uid, put, get, del, runtime } = await import('../backend/store.js')
 const { userDefaults, incomingCall, dismissCall, state } = await import('../backend/domain.js')
 const { applicationKey, setDevicePush, pushCall, pendingAlerts } = await import('../backend/call-push.js')
 const { action } = await import('../backend/actions.js')
-const { connect, disconnect, handleEvent } = await import('../backend/events.js')
+const { checkLegacyTab, connect, disconnect, handleEvent } = await import('../backend/events.js')
 
 function setup() {
   const create = (name) => put('users', userDefaults(name, name, 'a0', 'UTC'))
@@ -27,6 +27,42 @@ function setup() {
     b = socket(receiver)
   return { a, b, caller, receiver, room }
 }
+
+test('old sockets recheck once without expiring sessions or interrupting calls', (t) => {
+  const { a, b, receiver, room } = setup()
+  t.after(() => {
+    disconnect(a.ws)
+    disconnect(b.ws)
+  })
+  const session = put('sessions', { user: receiver.id, until: Date.now() + 60000 })
+  const closed = []
+  const tab = {
+    ...b.ws,
+    session: session.id,
+    close: (code) => closed.push(code),
+    persist() {
+      assert.equal(this.checkedAlerts, true)
+    },
+  }
+  checkLegacyTab({ ...tab, checkedAlerts: true })
+  checkLegacyTab({ ...tab, hidden: true })
+  checkLegacyTab({ ...tab, room })
+  put('sessions', { ...session, messagePush: 'enabled' })
+  checkLegacyTab({ ...tab })
+  put('sessions', session)
+  put('users', { ...receiver, guest: true })
+  checkLegacyTab({ ...tab })
+  put('users', receiver)
+  a.emit({ type: 'join' })
+  assert.ok(incomingCall(receiver))
+  checkLegacyTab({ ...tab })
+  assert.deepEqual(closed, [])
+  a.emit({ type: 'leave' })
+  checkLegacyTab(tab)
+  checkLegacyTab(tab)
+  assert.deepEqual(closed, [4003])
+  assert.deepEqual(get('sessions', session.id), session)
+})
 
 test('incoming calls survive a page refresh, expire on leave, and cannot answer a different call', () => {
   const { a, b, caller, receiver, room } = setup()

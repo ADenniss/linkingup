@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { Buffer } from 'node:buffer'
 import { check, clean, uid, initSchema, scoped, get, put, rows, transaction } from '../backend/store.js'
 import { routes, allowed, rate, cleanup } from '../backend/api.js'
-import { connect, disconnect, handleEvent } from '../backend/events.js'
+import { checkLegacyTab, connect, disconnect, handleEvent } from '../backend/events.js'
 import { audience, invalidate } from '../backend/domain.js'
 import { release, timerTick } from '../backend/bots.js'
 import { seedCatalogue, refresh } from '../backend/catalog.js'
@@ -176,6 +176,7 @@ export class Workspace extends DurableObject {
         seedCatalogue()
         put('meta', { id: 'initialized', at: Date.now(), cohort: env.COHORT })
       }
+      const legacy = []
       for (const ws of ctx.getWebSockets()) {
         const info = ws.deserializeAttachment()
         if (!info || info.until <= Date.now() || !get('sessions', info.session)) {
@@ -185,7 +186,10 @@ export class Workspace extends DurableObject {
         Object.assign(ws, info)
         ws.persist = () => this.saveSocket(ws)
         connect(ws, true)
+        if (!info.checkedAlerts) legacy.push(ws)
       }
+      // Restore every call first, so that ringing tabs are left alone too.
+      for (const ws of legacy) checkLegacyTab(ws)
     })
   }
   async sync() {
@@ -222,8 +226,8 @@ export class Workspace extends DurableObject {
     })
   }
   saveSocket(ws) {
-    const { user, room, callId, hidden, streaming, session, until } = ws
-    ws.serializeAttachment({ user, room, callId, hidden, streaming, session, until })
+    const { user, room, callId, hidden, streaming, session, until, checkedAlerts } = ws
+    ws.serializeAttachment({ user, room, callId, hidden, streaming, session, until, checkedAlerts })
   }
   webSocketMessage(ws, raw) {
     return scoped(this.rt, () => {
@@ -258,6 +262,7 @@ export class Workspace extends DurableObject {
       const [client, ws] = Object.values(new WebSocketPair())
       this.ctx.acceptWebSocket(ws)
       ws.user = user.id
+      ws.checkedAlerts = true
       ws.session = session(req)
       ws.until = Math.min(Number(request.headers.get('X-Access-Expiry')), get('sessions', ws.session).until)
       ws.persist = () => this.saveSocket(ws)
