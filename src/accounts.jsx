@@ -263,17 +263,17 @@ export function NotificationPrompt() {
       await updateDeviceAlerts(a, true, 'both')
       close()
       a.toast('Notifications are on.')
-    } catch {
-      if (Notification.permission !== 'granted') {
+    } catch (error) {
+      if (error.permission) {
         rememberAlerts(a.me.id, 'off')
         close()
-        a.toast(
-          Notification.permission === 'denied'
-            ? 'Notifications are blocked in your browser’s site settings.'
-            : 'Notifications are off. You can change this in Settings.',
-        )
+        a.toast(error.message)
       } else {
-        setError('Couldn’t connect to the notification service. Try again or choose Not now.')
+        setError(
+          embedded
+            ? error.message
+            : 'Couldn’t connect to the notification service. Try again or choose Not now.',
+        )
         setBusy(false)
       }
     }
@@ -286,7 +286,7 @@ export function NotificationPrompt() {
         </span>
         <p>
           {embedded
-            ? 'Open linkingup in a new tab to allow notifications for messages and calls.'
+            ? 'Allow azzagames.com to show linkingup message and call alerts even after you close this panel.'
             : supportsPush()
               ? 'Get message and call alerts on this device, even when linkingup is closed.'
               : 'Get message and call alerts while linkingup is open in the background.'}
@@ -297,15 +297,9 @@ export function NotificationPrompt() {
             {error}
           </p>
         )}
-        {embedded ? (
-          <a className="primary" href="/" target="_blank" rel="noreferrer" onClick={close}>
-            Open linkingup ↗
-          </a>
-        ) : (
-          <button className="primary" disabled={busy} onClick={allow}>
-            {busy ? 'Turning on notifications…' : 'Allow notifications'}
-          </button>
-        )}
+        <button className="primary" disabled={busy} onClick={allow}>
+          {busy ? 'Turning on notifications…' : 'Allow notifications'}
+        </button>
         <button className="subtle" disabled={busy} onClick={dismiss}>
           Not now
         </button>
@@ -752,44 +746,36 @@ export function SettingsPage() {
             ))}
           {tab === 'Notifications' &&
             !u.guest &&
-            (window.top !== window.self ? (
-              <a
-                className="textLink"
-                href="/#/friends?modal=settings&section=Notifications"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open linkingup to enable device alerts ↗
-              </a>
-            ) : (
-              [
-                ['messages', 'Message alerts on this device', a.messagePush, 'sender'],
-                ['calls', 'Call alerts on this device', a.callPush, 'caller'],
-              ].map(([kind, label, enabled, person]) => (
-                <CheckRow
-                  key={kind}
-                  label={label}
-                  value={enabled}
-                  disabled={subscribing}
-                  help={
-                    subscribing
-                      ? 'Updating…'
-                      : 'Show the ' +
-                        person +
-                        '’s name even when this tab is closed. Requires notification permission.'
+            [
+              ['messages', 'Message alerts on this device', a.messagePush, 'sender'],
+              ['calls', 'Call alerts on this device', a.callPush, 'caller'],
+            ].map(([kind, label, enabled, person]) => (
+              <CheckRow
+                key={kind}
+                label={label}
+                value={enabled}
+                disabled={subscribing}
+                help={
+                  subscribing
+                    ? 'Updating…'
+                    : 'Show the ' +
+                      person +
+                      '’s name even when this tab is closed. ' +
+                      (window.top !== window.self
+                        ? 'Requires permission on azzagames.com.'
+                        : 'Requires notification permission.')
+                }
+                change={async (on) => {
+                  setSubscribing(true)
+                  try {
+                    await updateDeviceAlerts(a, on, kind)
+                  } catch (error) {
+                    a.toast(error.message)
+                  } finally {
+                    setSubscribing(false)
                   }
-                  change={async (on) => {
-                    setSubscribing(true)
-                    try {
-                      await updateDeviceAlerts(a, on, kind)
-                    } catch (error) {
-                      a.toast(error.message)
-                    } finally {
-                      setSubscribing(false)
-                    }
-                  }}
-                />
-              ))
+                }}
+              />
             ))}
           {tab === 'Notifications' && (
             <Field label="Notification tone">

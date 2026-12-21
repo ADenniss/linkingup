@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, request } from './ui.jsx'
+import { azzaAlerts, embedded, relayAlert } from './azza-alerts.js'
 
 const tag = 'linkingup-call'
 export const supportsPush = () => 'serviceWorker' in navigator && 'PushManager' in window
@@ -24,10 +25,16 @@ const deviceChoice = ({ callPush, messagePush }) =>
 // Login creates a new server session. Reuse only this account's existing
 // subscription. Permission requests are reserved for a click on Allow.
 async function restoreAlerts(user, kind, refresh) {
-  const reg = await navigator.serviceWorker.getRegistration()
-  const subscription = await reg?.pushManager?.getSubscription()
-  if (!subscription) return
-  await request('/api/call-alerts', { user, endpoint: subscription.endpoint, kind })
+  let endpoint
+  if (embedded) {
+    endpoint = (await azzaAlerts('existing')).endpoint
+  } else {
+    if (!supportsPush() || window.Notification?.permission !== 'granted') return
+    const reg = await navigator.serviceWorker.getRegistration()
+    endpoint = (await reg?.pushManager?.getSubscription())?.endpoint
+  }
+  if (!endpoint || savedChoice(user) !== kind) return
+  await request('/api/call-alerts', { user, endpoint, kind })
   await refresh()
 }
 
@@ -36,7 +43,6 @@ export function useNotificationPrompt(data, refresh, connected) {
   const handled = useRef(null)
   const id = data?.me.guest ? null : data?.me.id
   const subscribed = data?.callPush || data?.messagePush
-  const embedded = window.top !== window.self
 
   // Only attach a previous subscription once, never on every focus or reconnect.
   useEffect(() => {
@@ -45,7 +51,6 @@ export function useNotificationPrompt(data, refresh, connected) {
       rememberAlerts(id, deviceChoice(data))
       return
     }
-    if (embedded || !supportsPush() || window.Notification?.permission !== 'granted') return
     const choice = savedChoice(id)
     if (['messages', 'calls', 'both'].includes(choice)) restoreAlerts(id, choice, refresh).catch(() => {})
   }, [id])
@@ -64,15 +69,22 @@ export function useNotificationPrompt(data, refresh, connected) {
       markHandled()
       setPrompt(null)
     }
-    const check = () => {
+    let disposed = false
+    let sequence = 0
+    const check = async () => {
       if (handled.current === id || !connected || document.hidden) return
-      const permission = window.Notification?.permission
-      // A cross-origin frame can report denied even when the standalone
-      // site can still ask. It offers a link instead of a permission request.
+      const currentCheck = ++sequence
+      if (savedChoice(id)) return setPrompt(null)
+      // Permission belongs to the top-level site. A grant on Azza Games
+      // still needs an opt-in for this linkingup account.
+      const permission = embedded
+        ? (await azzaAlerts('status').catch(() => null))?.permission
+        : window.Notification?.permission
+      if (disposed || currentCheck !== sequence || handled.current === id || document.hidden) return
       if (
         !permission ||
-        permission === 'granted' ||
-        (!embedded && permission === 'denied') ||
+        permission === 'denied' ||
+        (!embedded && permission === 'granted') ||
         savedChoice(id)
       ) {
         setPrompt(null)
@@ -87,7 +99,6 @@ export function useNotificationPrompt(data, refresh, connected) {
     // Permissions API support varies. A local check also covers browsers
     // which expose permission changes without sending a change event.
     let permissionStatus
-    let disposed = false
     if (!embedded && navigator.permissions?.query) {
       navigator.permissions
         .query({ name: 'notifications' })
@@ -113,7 +124,7 @@ export function useNotificationPrompt(data, refresh, connected) {
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('storage', sync)
     }
-  }, [id, subscribed, connected, embedded])
+  }, [id, subscribed, connected])
   return prompt
 }
 
@@ -121,17 +132,37 @@ async function enableAlerts(on, kind, user) {
   if (!on) {
     const { subscribed } = await request('/api/call-alerts', { user, endpoint: null, kind })
     if (subscribed) return
+    if (embedded) return azzaAlerts('unsubscribe').catch(() => {})
     const reg = await navigator.serviceWorker?.getRegistration()
     const subscription = await reg?.pushManager?.getSubscription()
     await subscription?.unsubscribe()
     return
   }
-  if (!window.Notification || (!supportsPush() && kind !== 'both'))
+  if (!embedded && (!window.Notification || (!supportsPush() && kind !== 'both')))
     throw new Error(
       'Device alerts require a browser with Web Push. On iPhone, add linkingup to your Home Screen first.',
     )
-  if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted')
-    throw new Error('Allow notifications in your browser settings to receive alerts outside linkingup.')
+  const permission = embedded
+    ? (await azzaAlerts('permission')).permission
+    : Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission()
+  if (permission !== 'granted') {
+    const site = embedded ? 'azzagames.com' : 'linkingup'
+    const error = new Error(
+      permission === 'denied'
+        ? 'Notifications are blocked. Allow them in your browser’s site settings for ' + site + '.'
+        : 'Notifications are off. You can change this in Settings.',
+    )
+    error.permission = permission
+    throw error
+  }
+  if (embedded) {
+    const { key } = await request('/api/call-alerts')
+    const { endpoint } = await azzaAlerts('subscribe', { key })
+    await request('/api/call-alerts', { user, endpoint, kind })
+    return
+  }
   if (!supportsPush()) {
     await api('prefs', { desktop: true })
     return
@@ -163,11 +194,16 @@ export function useCallAlerts(ring, data, chime) {
       if (
         !enabled ||
         shown ||
-        window.Notification?.permission !== 'granted' ||
+        (embedded ? !data.callPush : window.Notification?.permission !== 'granted') ||
         (!document.hidden && document.hasFocus())
       )
         return
       shown = true
+      if (embedded) {
+        const { name, video, alert, until } = ring
+        relayAlert({ type: 'incoming', call: { name, video, alert, until }, silent: prefs.sound === false })
+        return
+      }
       try {
         const reg = await navigator.serviceWorker?.getRegistration()
         if (stopped) return
@@ -203,6 +239,10 @@ export function useCallAlerts(ring, data, chime) {
       window.removeEventListener('blur', notify)
       document.title = title
       alert?.close()
+      if (embedded) {
+        if (data.callPush) relayAlert({ type: 'ended', alert: ring.alert })
+        return
+      }
       navigator.serviceWorker
         ?.getRegistration()
         .then(async (reg) => {
@@ -213,5 +253,5 @@ export function useCallAlerts(ring, data, chime) {
         })
         .catch(() => {})
     }
-  }, [ring?.alert, enabled, prefs?.sound])
+  }, [ring?.alert, enabled, data?.callPush, prefs?.sound])
 }

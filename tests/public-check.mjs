@@ -6,6 +6,7 @@ import { WebSocket } from 'ws'
 import { once } from 'node:events'
 const live = process.argv.includes('--deployed')
 const base = live ? 'https://linkingup.azzagames.com' : 'http://127.0.0.1:8792'
+const azza = 'https://azzagames.com'
 const keys = live ? {} : parseEnv(readFileSync('.dev.vars', 'utf8'))
 let lookup
 // A newly-created hostname can briefly have a stale negative result on the development Mac.
@@ -25,8 +26,8 @@ if (live && process.argv.includes('--fresh-dns')) {
 }
 const make = async () => {
   let cookie = ''
-  async function req(path, body, expect = 200) {
-    const headers = { Cookie: cookie, Origin: base, 'X-Linkingup': '1' }
+  async function req(path, body, expect = 200, origin = base) {
+    const headers = { Cookie: cookie, Origin: origin, 'X-Linkingup': '1' }
     if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
     const r = await fetch(base + path, {
       method: body ? 'POST' : 'GET',
@@ -35,6 +36,10 @@ const make = async () => {
     })
     if (r.status !== expect)
       throw new Error(path + ' status ' + r.status + ' ' + (await r.text()).slice(0, 160))
+    if (origin === azza) {
+      assert.equal(r.headers.get('access-control-allow-origin'), azza)
+      assert.equal(r.headers.get('access-control-allow-credentials'), 'true')
+    } else assert.equal(r.headers.get('access-control-allow-origin'), null)
     if (r.headers.get('set-cookie')) cookie = r.headers.get('set-cookie').split(';')[0]
     if (r.headers.get('content-type').includes('application/json')) return r.json()
     return r.text()
@@ -65,6 +70,34 @@ for (const path of ['/', '/embed', '/owner', '/main.js', '/api/state', '/files/t
   }
 }
 console.log('Public website loads, account data and files require a session')
+const preflight = (path, origin = azza, method = 'POST') =>
+  fetch(base + path, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: origin,
+      'Access-Control-Request-Method': method,
+      'Access-Control-Request-Headers': 'content-type,x-linkingup',
+    },
+  })
+for (const path of ['/api/pending-alerts', '/api/decline']) {
+  const response = await preflight(path)
+  assert.equal(response.status, 204)
+  assert.equal(response.headers.get('access-control-allow-origin'), azza)
+  assert.equal(response.headers.get('access-control-allow-credentials'), 'true')
+  assert.equal(response.headers.get('access-control-allow-methods'), 'POST')
+  assert.equal(response.headers.get('access-control-allow-headers'), 'Content-Type, X-Linkingup')
+  assert.match(response.headers.get('vary'), /origin/i)
+  if (live) continue
+  const badOrigin = 'https://azzagames.com.example.test'
+  assert.equal((await preflight(path, badOrigin)).headers.get('access-control-allow-origin'), null)
+  assert.equal((await preflight(path, azza, 'GET')).headers.get('access-control-allow-origin'), null)
+  const anonymous = await make()
+  await anonymous.req(path, {}, 401, azza)
+  await anonymous.req(path, {}, 403, badOrigin)
+  const noHeader = await fetch(base + path, { method: 'POST', headers: { Origin: azza }, body: '{}' })
+  assert.equal(noHeader.status, 403)
+}
+console.log('Azza Games notification preflight passed')
 const { req, ws } = await make()
 assert.match(await req('/'), /main.js/)
 await req('/api/auth', { op: 'guest', zone: 'Australia/Brisbane' })
@@ -105,6 +138,15 @@ if (process.argv.includes('--test-signup')) {
   }
 }
 if (!live) {
+  for (const path of ['/api/state', '/api/call-alerts', '/api/auth']) {
+    assert.equal((await preflight(path)).headers.get('access-control-allow-origin'), null)
+    const blocked = await fetch(base + path, {
+      method: 'POST',
+      headers: { Origin: azza, 'X-Linkingup': '1' },
+    })
+    assert.equal(blocked.status, 403)
+    assert.equal(blocked.headers.get('access-control-allow-origin'), null)
+  }
   const id = randomBytes(4).toString('hex')
   const u = await make(),
     v = await make()
@@ -171,8 +213,28 @@ if (!live) {
   const pending = (await v.req('/api/incoming')).call
   assert.equal(pending.id, user.id)
   assert.equal(pending.video, true)
-  await v.req('/api/decline', { alert: pending.alert })
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/local_test_only'
+  await v.req('/api/call-alerts', { kind: 'messages', endpoint })
+  await v.req('/api/decline', { endpoint, alert: pending.alert }, 403, azza)
+  assert.equal((await v.req('/api/pending-alerts', { endpoint }, 200, azza)).call, null)
+  await v.req('/api/call-alerts', { kind: 'calls', endpoint })
+  for (const invalid of [undefined, '', endpoint + '_other']) {
+    await v.req('/api/pending-alerts', { endpoint: invalid }, 403, azza)
+    await v.req('/api/decline', { endpoint: invalid, alert: pending.alert }, 403, azza)
+  }
+  await u.req('/api/pending-alerts', { endpoint }, 403, azza)
+  assert.deepEqual((await v.req('/api/pending-alerts', {})).call, pending)
+  const { name, video, until, alert: callAlert } = pending
+  assert.deepEqual((await v.req('/api/pending-alerts', { endpoint }, 200, azza)).call, {
+    name,
+    video,
+    until,
+    alert: callAlert,
+  })
+  await v.req('/api/decline', { endpoint, alert: callAlert }, 200, azza)
   assert.equal((await v.req('/api/incoming')).call, null)
+  await v.req('/api/call-alerts', { kind: 'both', endpoint: null })
+  await v.req('/api/pending-alerts', { endpoint }, 403, azza)
   caller.terminate()
   console.log('Call invitation, decline and device alert setup passed')
   const seen = new Promise((resolve, reject) => {

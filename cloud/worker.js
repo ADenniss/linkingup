@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { Buffer } from 'node:buffer'
 import { check, clean, uid, initSchema, scoped, get, put, rows, transaction } from '../backend/store.js'
-import { routes, allowed, rate, cleanup } from '../backend/api.js'
+import { routes, allowed, alertCors, rate, cleanup } from '../backend/api.js'
 import { checkLegacyTab, connect, disconnect, handleEvent } from '../backend/events.js'
 import { audience, invalidate } from '../backend/domain.js'
 import { release, timerTick } from '../backend/bots.js'
@@ -27,7 +27,7 @@ function workspaceRuntime(ctx, env) {
     env,
   }
 }
-function httpError(error) {
+function httpError(error, headers) {
   if (!error.status)
     console.error(
       JSON.stringify({
@@ -39,7 +39,7 @@ function httpError(error) {
     )
   return Response.json(
     { error: error.status ? error.message : 'Unable to complete this request.' },
-    { status: error.status || 500, headers: privateHeaders },
+    { status: error.status || 500, headers },
   )
 }
 async function limited(request, limit) {
@@ -85,8 +85,8 @@ function makeRoutes(site, env) {
       : null
   return { ...routes(app, { site, sendReset }), handlers }
 }
-function responseWriter() {
-  const headers = new Headers(privateHeaders)
+function responseWriter(responseHeaders) {
+  const headers = new Headers(responseHeaders)
   const cookie = (name, value, options = {}) => {
     const s =
       name +
@@ -273,23 +273,30 @@ export class Workspace extends DurableObject {
   }
   async handle(request, owner) {
     return scoped(this.rt, async () => {
+      let responseHeaders = privateHeaders
       try {
         const url = new URL(request.url),
           path = url.pathname,
           method = request.method,
           headers = Object.fromEntries(request.headers)
+        const cors = this.env.ACCESS === 'public' && alertCors(method, path, headers)
+        if (cors) {
+          responseHeaders = { ...privateHeaders, ...cors }
+          if (method === 'OPTIONS') return new Response(null, { status: 204, headers: responseHeaders })
+        }
         const { authorise, handlers } = makeRoutes(url.origin, this.env)
         const req = {
           headers,
+          azzaAlerts: !!cors,
           body: {},
           ip: headers['cf-connecting-ip'] || 'test',
           siteOwner: owner,
           params: {},
           query: Object.fromEntries(url.searchParams),
         }
-        const res = responseWriter()
+        const res = responseWriter(responseHeaders)
         if (method === 'POST') {
-          check(!headers.origin || headers.origin === url.origin)
+          check(!headers.origin || headers.origin === url.origin || cors)
           check(headers['x-linkingup'] === '1' || path.startsWith('/hooks/'))
           if (path !== '/api/file') {
             const bytes = await limited(request, 150000)
@@ -326,7 +333,7 @@ export class Workspace extends DurableObject {
         }
         return res.result
       } catch (e) {
-        return httpError(e)
+        return httpError(e, responseHeaders)
       }
     })
   }

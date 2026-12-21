@@ -11,7 +11,7 @@ import { invalidate, audience } from './backend/domain.js'
 import { seedCatalogue, refresh } from './backend/catalog.js'
 import { release, timerTick } from './backend/bots.js'
 import { realtime } from './backend/realtime.js'
-import { routes, rate, allowed, cleanup } from './backend/api.js'
+import { routes, rate, allowed, alertCors, cleanup } from './backend/api.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const app = express(),
@@ -33,9 +33,15 @@ app.use((req, res, next) => {
   if (site.startsWith('https:')) res.set('Strict-Transport-Security', 'max-age=31536000')
   if (req.path.startsWith('/api') || req.path.startsWith('/files/'))
     res.set('Cache-Control', 'private, no-store')
+  const cors = alertCors(req.method, req.path, req.headers)
+  if (cors) {
+    res.set(cors)
+    if (req.method === 'OPTIONS') return res.status(204).end()
+    req.azzaAlerts = true
+  }
   if (req.method === 'POST')
     check(
-      origin(req) && (req.headers['x-linkingup'] === '1' || req.path.startsWith('/hooks/')),
+      (origin(req) || cors) && (req.headers['x-linkingup'] === '1' || req.path.startsWith('/hooks/')),
       'Invalid origin',
     )
   next()

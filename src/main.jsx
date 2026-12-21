@@ -54,6 +54,7 @@ import { Games, GameModal, Player } from './games.jsx'
 import { Bots, BotModal, Editor } from './bots.jsx'
 import { useCall, CallSurface, chime } from './calls.jsx'
 import { useNotificationPrompt } from './call-alerts.js'
+import { listenForAzzaAlerts } from './azza-alerts.js'
 import { MessageBanners, useMessageAlerts } from './message-alerts.jsx'
 import { useNavigation } from './navigation.js'
 import './style.css'
@@ -619,11 +620,6 @@ function App() {
     }
     const visibility = () => signal({ type: 'visibility', hidden: document.hidden })
     document.addEventListener('visibilitychange', visibility)
-    const onNotification = (event) => {
-      if (event.data?.type === 'check-call') schedule()
-      if (event.data?.type === 'open-message') ref.current.messageAlerts.open(event.data)
-    }
-    navigator.serviceWorker?.addEventListener('message', onNotification)
     window.addEventListener('focus', onFocus)
     return () => {
       closed = true
@@ -632,10 +628,24 @@ function App() {
       clearTimeout(update)
       socket.current?.close()
       document.removeEventListener('visibilitychange', visibility)
-      navigator.serviceWorker?.removeEventListener('message', onNotification)
       window.removeEventListener('focus', onFocus)
     }
   }, [data?.me.id])
+  useEffect(() => {
+    // A notification can open a fresh panel. Its first history entry must
+    // exist before the parent sends the target conversation.
+    if (!navigation.ready) return
+    const onNotification = (event) => {
+      if (event.data?.type === 'check-call') refresh().catch(() => {})
+      if (event.data?.type === 'open-message') ref.current.messageAlerts.open(event.data)
+    }
+    navigator.serviceWorker?.addEventListener('message', onNotification)
+    const stopAzzaAlerts = listenForAzzaAlerts(onNotification)
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onNotification)
+      stopAzzaAlerts?.()
+    }
+  }, [navigation.ready, refresh])
   useEffect(() => {
     if (toastText && modal && !call.ring && document.querySelector('dialog')) {
       const div = document.createElement('div')

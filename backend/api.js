@@ -66,6 +66,23 @@ export const allowed = {
   'text/plain': [''],
   'application/zip': ['504b0304'],
 }
+
+// Only the Azza Games notification worker needs credentialed cross-origin
+// requests. Subscription changes and the rest of the API stay same-origin.
+export function alertCors(method, path, headers) {
+  if (headers.origin !== 'https://azzagames.com') return
+  if (path !== '/api/pending-alerts' && path !== '/api/decline') return
+  if (method !== 'POST' && !(method === 'OPTIONS' && headers['access-control-request-method'] === 'POST'))
+    return
+  return {
+    'Access-Control-Allow-Origin': headers.origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'POST',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Linkingup',
+    Vary: 'Origin',
+  }
+}
+
 export function routes(app, { site, sendReset }) {
   const secure = site.startsWith('https:')
   const cookie = secure ? '__Host-linkingup' : 'linkingup'
@@ -80,6 +97,14 @@ export function routes(app, { site, sendReset }) {
   function authorise(req) {
     const s = get('sessions', session(req))
     return s?.until > Date.now() ? get('users', s.user) : null
+  }
+  function checkAlertEndpoint(req, callsOnly = false) {
+    if (!req.azzaAlerts) return
+    const endpoint = req.body?.endpoint
+    check(typeof endpoint === 'string' && endpoint.length)
+    const device = get('sessions', session(req))
+    const matches = (saved) => saved && timingSafeEqual(Buffer.from(hash(saved)), Buffer.from(hash(endpoint)))
+    check(matches(device?.callPush) || (!callsOnly && matches(device?.messagePush)))
   }
   function login(req, res, u) {
     const token = uid() + uid(),
@@ -202,12 +227,19 @@ export function routes(app, { site, sendReset }) {
   })
   app.post('/api/decline', (req, res) => {
     rate('decline' + req.user.id, 60)
+    checkAlertEndpoint(req, true)
     dismissCall(req.user, req.body.alert)
     res.json({})
   })
   app.post('/api/pending-alerts', (req, res) => {
     rate('pending' + req.user.id, 180)
-    res.json(pendingAlerts(session(req), req.user))
+    checkAlertEndpoint(req)
+    const result = pendingAlerts(session(req), req.user)
+    if (req.azzaAlerts && result.call) {
+      const { name, video, until, alert } = result.call
+      result.call = { name, video, until, alert }
+    }
+    res.json(result)
   })
   app.get('/api/call-alerts', async (req, res) => {
     check(!req.user.guest, 'Sign in to enable device alerts.')

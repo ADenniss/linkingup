@@ -29,11 +29,15 @@ Incoming voice and video calls appear over the current screen for up to 30 secon
 
 Direct messages, group messages, mentions and replies show a banner with the sender and a preview. Choose the banner to open the message, or dismiss it and find the message later under **Notifications**. Reading a chat clears its message alerts. To see every server message, turn on **Settings → Notifications → All server messages**. Mutes, blocks and Do Not Disturb silence banners and device alerts.
 
-Linkingup checks for notification permission while a signed-in tab is open. It listens for browser permission changes and checks locally every 15 seconds while the tab is visible. You can keep the page open and continue your conversation. If you haven’t made a choice, select **Allow notifications** and approve the browser request to enable messages and calls. In Azza Games, choose **Open linkingup** to finish in a new tab. **Not now** dismisses the prompt for this account on this browser. You can change each alert type separately in **Settings → Notifications**.
+Linkingup checks for notification permission while a signed-in tab is open. It listens for browser permission changes and checks locally every 15 seconds while the tab is visible. Select **Allow notifications** and approve the browser request to enable messages and calls. **Not now** dismisses the prompt for this account on this browser. You can change each alert type separately in **Settings → Notifications**.
+
+Inside Azza Games, the permission request names **azzagames.com**. You can approve it without leaving the messages panel. If your browser already blocks alerts, allow notifications for azzagames.com in the browser’s site settings. Selecting a notification reopens the conversation in Azza Games.
 
 Your lock screen may show the sender's or caller's name. Message text stays inside linkingup. Alerts while the site is closed require Web Push. On iPhone, open linkingup from the Home Screen.
 
 The first device subscription creates a Web Push signing key in the workspace database. Signing out stops delivery. The browser remembers each account’s choices and reconnects an existing subscription on the next sign-in if permission remains granted. Push requests carry no message or caller details. The service worker retrieves current invitations and recent unread message alerts using the signed-in session. Opening a notification never turns on the microphone or camera.
+
+The Azza Games launcher and its push-only `home/linkingup-worker.js` live in the Azza Games repository. The launcher handles permission and push registration for its own origin. The embedded page saves the subscription through its own authenticated API. Only the pending alerts and decline routes accept requests from Azza Games, and both require a matching push endpoint and session.
 
 ## What to try
 

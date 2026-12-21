@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import { MessageCircle, X } from 'lucide-react'
 import { Avatar, Icon, useApp } from './ui.jsx'
 import { chime } from './calls.jsx'
+import { embedded, relayAlert } from './azza-alerts.js'
 
 // The text preview stays inside linkingup, even if the screen is locked.
 async function browserAlert({ id, sender, user, room, message }, silent, open) {
+  if (embedded) return relayAlert({ type: 'message', alert: { id, sender, user, room, message }, silent })
   try {
     let reg = await navigator.serviceWorker?.getRegistration()
     if (!reg && navigator.serviceWorker && window.top === window.self) {
@@ -59,7 +61,9 @@ export function useMessageAlerts(ref, quiet) {
   const receive = (alert) => {
     const { me, messagePush } = ref.current
     if (alert.user !== me.id || alert.from === me.id || me.status === 'dnd') return
-    const native = (messagePush || me.prefs.desktop) && window.Notification?.permission === 'granted'
+    const native = embedded
+      ? messagePush
+      : (messagePush || me.prefs.desktop) && window.Notification?.permission === 'granted'
     const silent = me.prefs.sound === false
     if (native && (document.hidden || !document.hasFocus())) {
       // Hidden subscribed sessions already receive a server push.
