@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, request } from './ui.jsx'
 
 const tag = 'linkingup-call'
 export const supportsPush = () => 'serviceWorker' in navigator && 'PushManager' in window
 const choiceKey = (id) => 'linkingup.notifications.' + id
+function savedChoice(id) {
+  try {
+    return localStorage.getItem(choiceKey(id))
+  } catch {
+    return null
+  }
+}
 export function rememberAlerts(id, choice) {
   try {
     localStorage.setItem(choiceKey(id), choice)
@@ -24,49 +31,71 @@ async function restoreAlerts(user, kind, refresh) {
   await refresh()
 }
 
-export function useNotificationPrompt(data, refresh) {
+export function useNotificationPrompt(data, refresh, connected) {
   const [prompt, setPrompt] = useState(null)
+  const handled = useRef(null)
+  const id = data?.me.guest ? null : data?.me.id
+  const subscribed = data?.callPush || data?.messagePush
+  const embedded = window.top !== window.self
+
+  // Only attach a previous subscription once, never on every focus or reconnect.
   useEffect(() => {
-    if (!data || data.me.guest) return
-    const id = data.me.id
-    if (data.callPush || data.messagePush) {
+    if (!id) return
+    if (subscribed) {
       rememberAlerts(id, deviceChoice(data))
       return
     }
-    const embedded = window.top !== window.self
-    if (!window.Notification || (!embedded && Notification.permission === 'denied')) return
-    let choice
-    try {
-      choice = localStorage.getItem(choiceKey(id))
-    } catch {}
-    if (choice) {
-      if (
-        !embedded &&
-        supportsPush() &&
-        Notification.permission === 'granted' &&
-        ['messages', 'calls', 'both'].includes(choice)
-      ) {
-        restoreAlerts(id, choice, refresh).catch(() => {})
-      }
+    if (embedded || !supportsPush() || window.Notification?.permission !== 'granted') return
+    const choice = savedChoice(id)
+    if (['messages', 'calls', 'both'].includes(choice)) restoreAlerts(id, choice, refresh).catch(() => {})
+  }, [id])
+
+  // A restored session can stay open for days without another login. Check
+  // eligibility when the person returns, without reloading or disturbing drafts.
+  useEffect(() => {
+    if (!id || subscribed) {
+      setPrompt(null)
       return
     }
-    if (data.me.prefs.desktop && Notification.permission === 'granted') return
-    const close = () => setPrompt(null)
-    setPrompt({ type: 'notificationPrompt', close, embedded })
+    // A native permission dialog can return focus before setup finishes.
+    const markHandled = () => {
+      handled.current = id
+    }
+    const close = () => {
+      markHandled()
+      setPrompt(null)
+    }
+    const check = () => {
+      if (handled.current === id || !connected || document.hidden) return
+      const permission = window.Notification?.permission
+      // A cross-origin frame can report denied even when the standalone
+      // site can still ask. It offers a link instead of a permission request.
+      if (
+        !permission ||
+        permission === 'granted' ||
+        (!embedded && permission === 'denied') ||
+        savedChoice(id)
+      ) {
+        setPrompt(null)
+        return
+      }
+      setPrompt((current) => current || { type: 'notificationPrompt', close, embedded, markHandled })
+    }
     const sync = (event) => {
       if (event.key === choiceKey(id) && event.newValue) close()
     }
+    check()
+    window.addEventListener('focus', check)
+    window.addEventListener('pageshow', check)
+    document.addEventListener('visibilitychange', check)
     window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [data?.me.id])
-  useEffect(() => {
-    if (
-      data?.callPush ||
-      data?.messagePush ||
-      (data?.me.prefs.desktop && window.Notification?.permission === 'granted')
-    )
-      setPrompt(null)
-  }, [data?.callPush, data?.messagePush, data?.me.prefs.desktop])
+    return () => {
+      window.removeEventListener('focus', check)
+      window.removeEventListener('pageshow', check)
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('storage', sync)
+    }
+  }, [id, subscribed, connected, embedded])
   return prompt
 }
 

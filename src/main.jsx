@@ -501,7 +501,7 @@ function App() {
     if (socket.current?.readyState === 1) socket.current.send(JSON.stringify(e))
   }
   const call = useCall({ data, signal, toast, connected, navigation })
-  const prompt = useNotificationPrompt(data, refresh)
+  const prompt = useNotificationPrompt(data, refresh, connected)
   const modal = navigation.modal || (!call.ring && !call.room && !player && !drawer ? prompt : null)
   const messageAlerts = useMessageAlerts(ref, data?.me.status === 'dnd')
   const room = where.page === 'chat' && data?.rooms.find((r) => r.id === where.id),

@@ -73,6 +73,73 @@ async function login(p, name) {
 const dialog = (p, title) => p.locator('dialog h2').filter({ hasText: title }).first().waitFor()
 const chosen = (p, title) => p.locator('button.chosen').filter({ hasText: title }).first().waitFor()
 const length = (p) => p.evaluate(() => history.length)
+async function returningSession() {
+  // Start with a valid session cookie, as if the person signed in before the update.
+  const tab = await browser.newPage()
+  tab.setDefaultTimeout(6500)
+  const auth = await tab.request.post(base + '/api/auth', {
+    headers: { 'X-Linkingup': '1', Origin: base },
+    data: { op: 'login', handle: 'alexis', password: 'Temporary-account-78', zone: 'UTC' },
+  })
+  assert.ok(auth.ok())
+  await tab.addInitScript(() => {
+    window.permission = 'default'
+    window.hiddenTab = true
+    window.permissionRequests = 0
+    Object.defineProperty(document, 'hidden', { get: () => window.hiddenTab })
+    Object.defineProperty(Notification, 'permission', { get: () => window.permission })
+    Notification.requestPermission = () => window.permissionRequests++
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args)
+        window.currentSocket = this
+      }
+    }
+  })
+  await tab.goto(base)
+  await shown(tab, '.pageTop')
+  const selector = 'dialog.notificationPrompt'
+  const firstUrl = tab.url()
+  assert.equal(await tab.locator(selector).count(), 0)
+  await tab.evaluate(() => {
+    window.hiddenTab = false
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await shown(tab, selector)
+  const permission = (value, event) =>
+    tab.evaluate(
+      ([value, event]) => {
+        window.permission = value
+        window.dispatchEvent(new Event(event))
+      },
+      [value, event],
+    )
+  await permission('granted', 'focus')
+  await hidden(tab, selector)
+  await permission('default', 'focus')
+  await shown(tab, selector)
+  await permission('denied', 'pageshow')
+  await hidden(tab, selector)
+  await permission('default', 'pageshow')
+  await shown(tab, selector)
+  await permission('denied', 'focus')
+  await hidden(tab, selector)
+  await tab.evaluate(() => window.currentSocket.close())
+  await shown(tab, '.offline')
+  await tab.evaluate(() => {
+    window.permission = 'default'
+  })
+  await hidden(tab, '.offline')
+  await shown(tab, selector)
+  await click(tab, 'Not now')
+  await permission('default', 'focus')
+  await permission('default', 'pageshow')
+  await hidden(tab, selector)
+  assert.equal(await tab.evaluate(() => window.permissionRequests), 0)
+  assert.equal(tab.url(), firstUrl)
+  await tab.close()
+  console.log('Existing session, visibility, focus, page restore, reconnect and dismissal passed')
+}
 let p, q
 try {
   p = await page()
@@ -338,6 +405,7 @@ try {
   await shown(otherBrowser, '.pageTop')
   assert.equal(await otherBrowser.locator('.notificationPrompt').count(), 0)
   await otherBrowser.close()
+  await returningSession()
   console.log('First login, permission gesture, individual settings, re-login and Not now passed', temp)
   await p.getByPlaceholder('Find someone by username').fill('cameron')
   await p.locator('.personrow .primary').click()

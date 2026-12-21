@@ -247,7 +247,7 @@ function Auth() {
 }
 export function NotificationPrompt() {
   const a = useApp()
-  const { close, embedded } = a.modal
+  const { close, embedded, markHandled } = a.modal
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const dismiss = () => {
@@ -256,6 +256,7 @@ export function NotificationPrompt() {
     close()
   }
   const allow = async () => {
+    markHandled()
     setBusy(true)
     setError('')
     try {
