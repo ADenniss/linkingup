@@ -63,6 +63,13 @@ async function signup(p, name) {
   await click(p, 'Create account')
   await p.getByPlaceholder('Find someone by username').waitFor()
 }
+async function login(p, name) {
+  await click(p, 'Log in')
+  await p.locator('dialog [name=handle]').fill(name)
+  await p.locator('dialog [name=password]').fill('Temporary-account-78')
+  await click(p.locator('dialog'), 'Log in')
+  await p.getByPlaceholder('Find someone by username').waitFor()
+}
 const dialog = (p, title) => p.locator('dialog h2').filter({ hasText: title }).first().waitFor()
 const chosen = (p, title) => p.locator('button.chosen').filter({ hasText: title }).first().waitFor()
 const length = (p) => p.evaluate(() => history.length)
@@ -267,8 +274,71 @@ try {
   await click(p, 'Close')
   await hidden(p, 'dialog')
   q = await page()
+  // Test an initial opt-in and a real logout/login using an offline subscription.
+  await p.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => localStorage.testPermission || 'default' })
+    Notification.requestPermission = async () => {
+      if (!navigator.userActivation.isActive) throw Error('Missing user activation')
+      localStorage.testRequests = String(Number(localStorage.testRequests || 0) + 1)
+      return (localStorage.testPermission = 'granted')
+    }
+    const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/local_only' }
+    PushManager.prototype.subscribe = async () => subscription
+    PushManager.prototype.getSubscription = async () => subscription
+  })
+  assert.equal(await p.locator('.notificationPrompt').count(), 0)
   await signup(p, 'Alexis')
+  await dialog(p, 'Allow notifications?')
+  assert.equal(await p.evaluate(() => localStorage.testRequests), undefined)
+  await p.screenshot({ path: join(temp, 'first-login.png') })
+  await click(p, 'Allow notifications')
+  await hidden(p, '.notificationPrompt')
+  const device = async (page) =>
+    page.evaluate(async () => {
+      const { callPush, messagePush } = await (await fetch('/api/state')).json()
+      return { callPush, messagePush }
+    })
+  assert.deepEqual(await device(p), { callPush: true, messagePush: true })
+  await click(p, 'Settings')
+  await click(p.locator('dialog'), 'Notifications')
+  const calls = p.getByRole('switch', { name: /Call alerts on this device/ })
+  assert.ok(await calls.isChecked())
+  await calls.click()
+  await p.waitForFunction((el) => !el.checked && !el.disabled, await calls.elementHandle())
+  await click(p, 'Log out')
+  await shown(p, '.composer textarea')
+  const restored = p.waitForResponse(
+    (res) => res.url() === base + '/api/call-alerts' && res.request().method() === 'POST',
+  )
+  await login(p, 'alexis')
+  assert.ok((await restored).ok())
+  assert.deepEqual(await device(p), { callPush: false, messagePush: true })
+  assert.equal(await p.evaluate(() => localStorage.testRequests), '1')
+  assert.equal(await p.locator('.notificationPrompt').count(), 0)
   await signup(q, 'Cameron')
+  await dialog(q, 'Allow notifications?')
+  await q.setViewportSize({ width: 360, height: 720 })
+  await q.screenshot({ path: join(temp, 'first-login-mobile.png') })
+  await click(q, 'Not now')
+  await q.reload()
+  await q.getByPlaceholder('Find someone by username').waitFor()
+  assert.equal(await q.locator('.notificationPrompt').count(), 0)
+  assert.deepEqual(await device(q), { callPush: false, messagePush: false })
+  await q.setViewportSize({ width: 1392, height: 880 })
+  const otherBrowser = await page()
+  await otherBrowser.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => localStorage.testPermission || 'default' })
+    Notification.requestPermission = async () => (localStorage.testPermission = 'denied')
+  })
+  await login(otherBrowser, 'alexis')
+  await click(otherBrowser, 'Allow notifications')
+  await hidden(otherBrowser, '.notificationPrompt')
+  assert.deepEqual(await device(otherBrowser), { callPush: false, messagePush: false })
+  await otherBrowser.reload()
+  await shown(otherBrowser, '.pageTop')
+  assert.equal(await otherBrowser.locator('.notificationPrompt').count(), 0)
+  await otherBrowser.close()
+  console.log('First login, permission gesture, individual settings, re-login and Not now passed', temp)
   await p.getByPlaceholder('Find someone by username').fill('cameron')
   await p.locator('.personrow .primary').click()
   await click(q, 'Pending')

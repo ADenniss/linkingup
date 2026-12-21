@@ -58,6 +58,8 @@ async function register(p, name) {
   await modal.locator('[name=password]').fill('Sample-user-46!')
   await click(p, 'Create account')
   await p.getByText('Find friends on linkingup', { exact: true }).waitFor()
+  await click(p, 'Not now')
+  await p.locator('.notificationPrompt').waitFor({ state: 'hidden' })
 }
 const see = async (p, txt) => p.getByText(txt, { exact: true }).first().waitFor()
 const send = async (p, txt) => {

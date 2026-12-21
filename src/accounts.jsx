@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Users, UserPlus, X, MessageCircle, Phone, Menu, Crown, ChevronRight, Gamepad2 } from 'lucide-react'
+import {
+  Users,
+  UserPlus,
+  X,
+  MessageCircle,
+  Phone,
+  Menu,
+  Crown,
+  ChevronRight,
+  Gamepad2,
+  BellRing,
+} from 'lucide-react'
 import {
   useApp,
   api,
@@ -23,7 +34,7 @@ import {
   options,
   words,
 } from './ui.jsx'
-import { enableAlerts } from './call-alerts.js'
+import { rememberAlerts, supportsPush, updateDeviceAlerts } from './call-alerts.js'
 import { chime } from './calls.jsx'
 
 export function PageTop({ title, children }) {
@@ -231,6 +242,73 @@ function Auth() {
       >
         {login ? 'Create an account' : 'Already have an account? Log in'}
       </button>
+    </Modal>
+  )
+}
+export function NotificationPrompt() {
+  const a = useApp()
+  const { close, embedded } = a.modal
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const dismiss = () => {
+    if (busy) return
+    rememberAlerts(a.me.id, 'off')
+    close()
+  }
+  const allow = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await updateDeviceAlerts(a, true, 'both')
+      close()
+      a.toast('Notifications are on.')
+    } catch {
+      if (Notification.permission !== 'granted') {
+        rememberAlerts(a.me.id, 'off')
+        close()
+        a.toast(
+          Notification.permission === 'denied'
+            ? 'Notifications are blocked in your browser’s site settings.'
+            : 'Notifications are off. You can change this in Settings.',
+        )
+      } else {
+        setError('Couldn’t connect to the notification service. Try again or choose Not now.')
+        setBusy(false)
+      }
+    }
+  }
+  return (
+    <Modal title="Allow notifications?" className="notificationPrompt" close={dismiss}>
+      <div className="stack">
+        <span className="promptBell">
+          <BellRing size={32} />
+        </span>
+        <p>
+          {embedded
+            ? 'Open linkingup in a new tab to allow notifications for messages and calls.'
+            : supportsPush()
+              ? 'Get message and call alerts on this device, even when linkingup is closed.'
+              : 'Get message and call alerts while linkingup is open in the background.'}
+        </p>
+        <small>Alerts can show who contacted you. Message text stays in linkingup.</small>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {embedded ? (
+          <a className="primary" href="/" target="_blank" rel="noreferrer" onClick={close}>
+            Open linkingup ↗
+          </a>
+        ) : (
+          <button className="primary" disabled={busy} onClick={allow}>
+            {busy ? 'Turning on notifications…' : 'Allow notifications'}
+          </button>
+        )}
+        <button className="subtle" disabled={busy} onClick={dismiss}>
+          Not now
+        </button>
+      </div>
     </Modal>
   )
 }
@@ -702,8 +780,7 @@ export function SettingsPage() {
                   change={async (on) => {
                     setSubscribing(true)
                     try {
-                      await enableAlerts(on, kind)
-                      await a.refresh()
+                      await updateDeviceAlerts(a, on, kind)
                     } catch (error) {
                       a.toast(error.message)
                     } finally {

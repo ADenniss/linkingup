@@ -216,6 +216,7 @@ export function routes(app, { site, sendReset }) {
   })
   app.post('/api/call-alerts', (req, res) => {
     check(!req.user.guest, 'Sign in to enable device alerts.')
+    check(!req.body.user || req.body.user === req.user.id, 'Your account changed. Reload linkingup.')
     rate('push' + req.user.id, 30)
     const subscribed = setDevicePush(session(req), req.body.endpoint, req.body.kind)
     res.json({ subscribed })

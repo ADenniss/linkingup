@@ -32,18 +32,21 @@ function pushUrl(value) {
 export function setDevicePush(session, endpoint, kind = 'calls') {
   const s = get('sessions', session)
   check(s && s.until > Date.now())
-  check(kind === 'messages' || kind === 'calls')
-  const field = kind === 'messages' ? 'messagePush' : 'callPush'
+  check(kind === 'messages' || kind === 'calls' || kind === 'both')
+  const messages = kind !== 'calls'
+  const calls = kind !== 'messages'
   if (endpoint === null) {
-    delete s[field]
-    if (kind === 'messages') delete s.pendingMessages
+    if (calls) delete s.callPush
+    if (messages) {
+      delete s.messagePush
+      delete s.pendingMessages
+    }
   } else {
     const url = pushUrl(endpoint)
     check(url, 'This browser’s push provider is unsupported.', 400)
     // One browser subscription serves both opt-ins, including after renewal.
-    if (s.callPush) s.callPush = url.href
-    if (s.messagePush) s.messagePush = url.href
-    s[field] = url.href
+    if (calls || s.callPush) s.callPush = url.href
+    if (messages || s.messagePush) s.messagePush = url.href
   }
   put('sessions', s)
   return !!(s.callPush || s.messagePush)

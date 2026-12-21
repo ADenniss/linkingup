@@ -48,11 +48,12 @@ import {
   statusText,
 } from './ui.jsx'
 import { Chat, ChatModal } from './chat.jsx'
-import { Accounts, Friends, Owner } from './accounts.jsx'
+import { Accounts, Friends, Owner, NotificationPrompt } from './accounts.jsx'
 import { Communities, ServerModal } from './servers.jsx'
 import { Games, GameModal, Player } from './games.jsx'
 import { Bots, BotModal, Editor } from './bots.jsx'
 import { useCall, CallSurface, chime } from './calls.jsx'
+import { useNotificationPrompt } from './call-alerts.js'
 import { MessageBanners, useMessageAlerts } from './message-alerts.jsx'
 import { useNavigation } from './navigation.js'
 import './style.css'
@@ -323,6 +324,7 @@ function BaseModals() {
   const a = useApp(),
     m = a.modal
   if (!m) return null
+  if (m.type === 'notificationPrompt') return <NotificationPrompt />
   if (m.type === 'ownerSetup')
     return (
       <Modal title="Set up the site owner">
@@ -479,7 +481,7 @@ function App() {
     }
   }
   const navigation = useNavigation(data, refresh, toast)
-  const { where, drawer, modal, go, open, setDrawer, layer } = navigation
+  const { where, drawer, go, open, setDrawer, layer } = navigation
   const chat = (id, jump) => go('chat', { id, jump })
   const play = (game) => {
     setPlayer(game)
@@ -499,12 +501,15 @@ function App() {
     if (socket.current?.readyState === 1) socket.current.send(JSON.stringify(e))
   }
   const call = useCall({ data, signal, toast, connected, navigation })
+  const prompt = useNotificationPrompt(data, refresh)
+  const modal = navigation.modal || (!call.ring && !call.room && !player && !drawer ? prompt : null)
   const messageAlerts = useMessageAlerts(ref, data?.me.status === 'dnd')
   const room = where.page === 'chat' && data?.rooms.find((r) => r.id === where.id),
     server = data?.servers.find((s) => s.id === room?.server)
   const a = {
     ...data,
     ...navigation,
+    modal,
     page: where.page,
     drafts: drafts.current,
     room,

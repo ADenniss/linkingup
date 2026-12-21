@@ -1288,6 +1288,31 @@ dialog::backdrop {
 dialog.wide {
   width: min(805px, 95vw);
 }
+.notificationPrompt {
+  width: min(394px, 94vw);
+}
+.notificationPrompt .stack {
+  text-align: center;
+  gap: 12px;
+  padding-inline: 6px;
+}
+.promptBell {
+  display: grid;
+  place-items: center;
+  margin: 3px auto 6px;
+  height: 66px;
+  width: 66px;
+  border-radius: 23px;
+  background: var(--mix);
+  color: var(--lav);
+}
+.notificationPrompt .primary {
+  margin-top: 8px;
+  min-height: 44px;
+}
+.notificationPrompt .subtle {
+  margin-top: -6px;
+}
 .modalContent {
   max-height: 90dvh;
   display: flex;

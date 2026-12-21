@@ -87,6 +87,20 @@ try {
   await chat.waitFor()
   await panel.getByText('Back to games').click()
   await closed()
+  // A signed-in visitor must grant permission in a top-level tab.
+  data.me.guest = false
+  await card.click()
+  const prompt = inside.locator('.notificationPrompt')
+  await prompt.waitFor()
+  const setup = prompt.getByRole('link', { name: /Open linkingup/ })
+  assert.equal(await setup.evaluate((link) => link.href), 'https://linkingup.azzagames.com/')
+  assert.equal(await setup.getAttribute('target'), '_blank')
+  await prompt.getByRole('button', { name: 'Not now' }).click()
+  await panel.getByText('Back to games').click()
+  await closed()
+  await card.click()
+  await chat.waitFor()
+  assert.equal(await prompt.count(), 0)
   assert.deepEqual(errors, [])
   console.log('Sort, filter, launcher, nested iframe history, explicit close, Escape and direct links passed')
 } catch (e) {

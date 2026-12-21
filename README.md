@@ -29,9 +29,11 @@ Incoming voice and video calls appear over the current screen for up to 30 secon
 
 Direct messages, group messages, mentions and replies show a banner with the sender and a preview. Choose the banner to open the message, or dismiss it and find the message later under **Notifications**. Reading a chat clears its message alerts. To see every server message, turn on **Settings → Notifications → All server messages**. Mutes, blocks and Do Not Disturb silence banners and device alerts.
 
-For alerts when the tab is closed, sign in to the standalone site and open **Settings → Notifications**. Enable **Message alerts on this device**, **Call alerts on this device**, or both. Allow notifications when prompted. Your lock screen may show the sender's or caller's name. Message text stays inside linkingup. Availability depends on the device, browser and notification settings. On iPhone, open linkingup from the Home Screen.
+The first time you sign in or sign up on a supported browser, choose **Allow notifications** and approve the browser request to enable messages and calls. In Azza Games, choose **Open linkingup** to finish in a new tab. **Not now** dismisses the prompt for this account on this browser. You can change each alert type separately in **Settings → Notifications**.
 
-The first device subscription creates a Web Push signing key in the workspace database. Subscriptions belong to a login session and stop when that session ends. Push requests carry no message or caller details. The service worker retrieves current invitations and recent unread message alerts using the signed-in session. Opening a notification never turns on the microphone or camera.
+Your lock screen may show the sender's or caller's name. Message text stays inside linkingup. Alerts while the site is closed require Web Push. On iPhone, open linkingup from the Home Screen.
+
+The first device subscription creates a Web Push signing key in the workspace database. Signing out stops delivery. The browser remembers each account’s choices and reconnects an existing subscription on the next sign-in if permission remains granted. Push requests carry no message or caller details. The service worker retrieves current invitations and recent unread message alerts using the signed-in session. Opening a notification never turns on the microphone or camera.
 
 ## What to try
 

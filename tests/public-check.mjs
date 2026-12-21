@@ -142,6 +142,19 @@ if (!live) {
   const { key } = await v.req('/api/call-alerts')
   assert.equal(Buffer.from(key, 'base64url').length, 65)
   await v.req('/api/call-alerts', { endpoint: 'https://example.test/invalid' }, 400)
+  await v.req('/api/call-alerts', { kind: 'both', endpoint: null, user: user.id }, 403)
+  await v.req('/api/call-alerts', {
+    kind: 'both',
+    endpoint: 'https://fcm.googleapis.com/fcm/send/local_test_only',
+    user: other.id,
+  })
+  const subscriptions = await v.req('/api/state')
+  assert.ok(subscriptions.callPush && subscriptions.messagePush)
+  assert.doesNotMatch(JSON.stringify(subscriptions), /local_test_only/)
+  assert.equal(
+    (await v.req('/api/call-alerts', { kind: 'both', endpoint: null, user: other.id })).subscribed,
+    false,
+  )
   const call = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('Missing call notification')), 4000)
     socket.on('message', (message) => {
